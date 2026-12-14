@@ -87,24 +87,24 @@ export const LicenseLockScreen: React.FC<LicenseLockScreenProps> = ({
 
   const shareMessage =
     mode === 'cloud' && email
-      ? `Hola, solicito activación de Mi Negocio ($${pricing.currentPriceUsd}${
+      ? `Hola, solicito activación de Mi Negocio Móvil ($${pricing.currentPriceUsd}${
           pricing.isPromoActive ? ' Promo' : ''
         }).\nNegocio: ${
-          businessName || 'Mi Negocio'
+          businessName || 'Mi Negocio Móvil'
         }\nCorreo: ${email}\nCódigo de cliente: ${deviceCode}${
           paymentNote.trim() ? `\nRef/Nota: ${paymentNote.trim()}` : ''
         }`
-      : `Hola, solicito llave de activación para Mi Negocio ($${pricing.currentPriceUsd}${
+      : `Hola, solicito llave de activación para Mi Negocio Móvil ($${pricing.currentPriceUsd}${
           pricing.isPromoActive ? ' Promo' : ''
         }).\nNegocio: ${
-          businessName || 'Mi Negocio'
+          businessName || 'Mi Negocio Móvil'
         }\nCódigo de cliente: ${deviceCode}${
           paymentNote.trim() ? `\nRef/Nota: ${paymentNote.trim()}` : ''
         }`;
 
   const whatsappHref = buildWhatsappLink(paymentSettings.creatorWhatsapp, shareMessage);
   const mailtoHref = `mailto:${CREATOR_EMAIL}?subject=${encodeURIComponent(
-    `Activación Mi Negocio (${deviceCode})`
+    `Activación Mi Negocio Móvil (${deviceCode})`
   )}&body=${encodeURIComponent(shareMessage)}`;
 
   const handleCopyInfo = async () => {
@@ -122,7 +122,7 @@ export const LicenseLockScreen: React.FC<LicenseLockScreenProps> = ({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         const shareData: ShareData = {
-          title: `Activación Mi Negocio (${deviceCode})`,
+          title: `Activación Mi Negocio Móvil (${deviceCode})`,
           text: shareMessage,
         };
         if (attachment) {

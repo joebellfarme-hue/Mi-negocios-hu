@@ -390,7 +390,7 @@ export function buildCalendarIcsContent(params: {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Mi Negocio//Recordatorio POS//ES',
+    'PRODID:-//Mi Negocio Móvil//Recordatorio POS//ES',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

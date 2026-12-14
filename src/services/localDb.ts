@@ -181,7 +181,7 @@ export function createAutonomousLocalWorkspace(params: {
 }): { snapshot: LocalStoreSnapshot; adminStaff: StaffMember } {
   const ownerId = 'local_device';
   const ns = nowStr();
-  const cleanBiz = truncate(params.businessName.trim() || 'Mi Negocio', 80);
+  const cleanBiz = truncate(params.businessName.trim() || 'Mi Negocio Móvil', 80);
   const cleanAdmin = truncate(params.adminName.trim() || 'Administrador', 60);
   const cleanPin = truncate(params.adminPin.trim() || '1234', 32);
   const cleanMaster = truncate(params.masterPin.trim() || cleanPin, 32);

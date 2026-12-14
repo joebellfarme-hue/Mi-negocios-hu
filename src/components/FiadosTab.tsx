@@ -107,7 +107,7 @@ interface FiadosTabProps {
 }
 
 export const FiadosTab: React.FC<FiadosTabProps> = ({
-  businessName = 'Mi Negocio',
+  businessName = 'Mi Negocio Móvil',
   logoData,
   mascotName,
   mascotData,

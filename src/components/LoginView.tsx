@@ -158,7 +158,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   // Autonomous Admin setup state
-  const [bizNameInput, setBizNameInput] = useState('Mi Negocio');
+  const [bizNameInput, setBizNameInput] = useState('Mi Negocio Móvil');
   const [adminNameInput, setAdminNameInput] = useState('');
   const [adminPinInput, setAdminPinInput] = useState('');
   const [masterPinInput, setMasterPinInput] = useState('');
@@ -319,7 +319,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   const handleCopyRecoveryRequest = async () => {
     const targetUser = staff.find((s) => s.id === recoverStaffId);
-    const msg = `Hola, olvidé mi contraseña en Mi Negocio (${businessName || 'Mi Negocio'}). Usuario: ${
+    const msg = `Hola, olvidé mi contraseña en Mi Negocio Móvil (${businessName || 'Mi Negocio Móvil'}). Usuario: ${
       targetUser?.name || 'Administrador'
     }. Mi código de instalación es: ${deviceCode}`;
     try {
@@ -383,7 +383,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     mode === 'cloud' && Boolean(firebaseUser && activeBusinessUid && activeBusinessUid !== firebaseUser.uid);
 
   const showBrandAssets = mode !== 'none' && !needsAdminSetup && !cloudError;
-  const displayBrandName = showBrandAssets ? businessName : 'Mi Negocio';
+  const displayBrandName = showBrandAssets ? businessName : 'Mi Negocio Móvil';
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col items-center justify-center p-4">

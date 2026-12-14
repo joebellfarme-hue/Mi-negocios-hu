@@ -483,7 +483,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                       sizeClass="w-6 h-6"
                     />
                   )}
-                  <p className="text-[9px] text-slate-400">Comprobante digital · Mi Negocio</p>
+                  <p className="text-[9px] text-slate-400">Comprobante digital · Mi Negocio Móvil</p>
                 </div>
               </div>
             </div>
@@ -733,7 +733,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   />
                 )}
                 <p className="text-center text-[10px] text-slate-500">
-                  {invoice.fiscal.footerNote || 'Documento emitido desde Mi Negocio.'}
+                  {invoice.fiscal.footerNote || 'Documento emitido desde Mi Negocio Móvil.'}
                 </p>
               </div>
             </div>

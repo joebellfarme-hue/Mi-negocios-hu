@@ -479,7 +479,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     setSaleNotes(
       pricing.isPromoActive
         ? `Licencia completa sin correo (Promo $${APP_PROMO_PRICE_USD})`
-        : 'Licencia completa sin correo'
+        : `Licencia completa sin correo ($${APP_REGULAR_PRICE_USD})`
     );
     onChangeSubView('sold');
   };
@@ -699,7 +699,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   const cleanShareUrl = shareUrl.trim() || getPublicAppBaseUrl();
 
   const buildInviteText = () =>
-    `Hola, aquí tienes el enlace para instalar *Mi Negocio* (Caja, Inventarios y Fiados) con *7 días de prueba gratis*:\n\n${cleanShareUrl}\n\n📲 *Cómo instalarla en tu teléfono:*\n1. Abre el enlace en Google Chrome (Android) o Safari (iPhone).\n2. Toca *"Instalar App"* arriba (o en el menú ⋮ → *Instalar aplicación* / *Agregar a pantalla de inicio*).\n3. Crea tu usuario Administrador (con correo o sin correo).\n\nLuego de la prueba, la licencia completa tiene un pago único regular de $${APP_REGULAR_PRICE_USD} USD${
+    `Hola, aquí tienes el enlace para instalar *Mi Negocio Móvil* (Caja, Inventarios y Fiados) con *7 días de prueba gratis*:\n\n${cleanShareUrl}\n\n📲 *Cómo instalarla en tu teléfono:*\n1. Abre el enlace en Google Chrome (Android) o Safari (iPhone).\n2. Toca *"Instalar App"* arriba (o en el menú ⋮ → *Instalar aplicación* / *Agregar a pantalla de inicio*).\n3. Crea tu usuario Administrador (con correo o sin correo).\n\nLuego de la prueba, la licencia completa tiene un pago único de $${APP_REGULAR_PRICE_USD} USD${
       pricing.isPromoActive
         ? ` (🎉 *Promoción de lanzamiento a $${APP_PROMO_PRICE_USD} USD* para las primeras ${APP_PROMO_MAX_ACCOUNTS} cuentas — quedan ${pricing.promoRemaining} cupos)`
         : ''
@@ -729,7 +729,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Instalar Mi Negocio',
+          title: 'Instalar Mi Negocio Móvil',
           text: msg,
           url: cleanShareUrl,
         });
@@ -955,24 +955,24 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
               {pricing.isPromoActive
                 ? `Promoción Primeras ${APP_PROMO_MAX_ACCOUNTS} Cuentas Activa: $${APP_PROMO_PRICE_USD} USD`
-                : `Tarifa Regular Activa: $${APP_REGULAR_PRICE_USD} USD`}
+                : `Licencia Completa Activa: $${APP_REGULAR_PRICE_USD} USD`}
             </span>
-            <span
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-num ${
-                pricing.isPromoActive
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-blue-600 text-white'
-              }`}
-            >
-              {effectiveActivatedCount} / {APP_PROMO_MAX_ACCOUNTS} cupos usados
-            </span>
+            {pricing.isPromoActive ? (
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-num bg-emerald-600 text-white">
+                {effectiveActivatedCount} / {APP_PROMO_MAX_ACCOUNTS} cupos usados
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-num bg-blue-600 text-white">
+                {effectiveActivatedCount} activas
+              </span>
+            )}
           </div>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
             {pricing.isPromoActive
               ? `Quedan ${pricing.promoRemaining} ${
                   pricing.promoRemaining === 1 ? 'cupo promocional' : 'cupos promocionales'
                 } de $${APP_PROMO_PRICE_USD} USD. Al completar ${APP_PROMO_MAX_ACCOUNTS} cuentas activas, el precio visible cambiará automáticamente a $${APP_REGULAR_PRICE_USD} USD.`
-              : `Se completaron las ${APP_PROMO_MAX_ACCOUNTS} cuentas iniciales de $${APP_PROMO_PRICE_USD} USD. Todas las pantallas muestran ahora el precio regular de $${APP_REGULAR_PRICE_USD} USD (+ $${MAINTENANCE_PRICE_USD}/mes mantenimiento opcional).`}
+              : `Todas las pantallas de venta muestran el precio vigente de $${APP_REGULAR_PRICE_USD} USD (pago único) + $${MAINTENANCE_PRICE_USD}/mes mantenimiento opcional.`}
           </p>
         </div>
 
@@ -1068,7 +1068,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             </div>
 
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Envía este enlace a tus clientes para que abran e instalen la app directo en su teléfono con 7 días de prueba gratis (licencia completa ${pricing.currentPriceUsd} · regular ${APP_REGULAR_PRICE_USD} · mantenimiento opcional ${MAINTENANCE_PRICE_USD}/mes).
+              Envía este enlace a tus clientes para que abran e instalen la app directo en su teléfono con 7 días de prueba gratis (licencia completa ${pricing.currentPriceUsd} · mantenimiento opcional ${MAINTENANCE_PRICE_USD}/mes).
             </p>
 
             <div className="flex flex-col sm:flex-row gap-2">
@@ -1582,7 +1582,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                       <span className="font-semibold">
                         «Copiar mis datos para confirmar pago (${pricing.currentPriceUsd})»
                       </span>{' '}
-                      y te lo manda por WhatsApp junto con el pago (${APP_PROMO_PRICE_USD} promo primeras {APP_PROMO_MAX_ACCOUNTS} cuentas / ${APP_REGULAR_PRICE_USD} regular).
+                      y te lo manda por WhatsApp junto con el pago (${pricing.currentPriceUsd} USD).
                     </li>
 
                     <li className="bg-white/90 border border-blue-100 rounded-xl p-2.5">
@@ -1781,17 +1781,19 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSaleAmountStr(String(APP_PROMO_PRICE_USD));
-                    if (!saleNotes) setSaleNotes(`Licencia promo (${APP_PROMO_PRICE_USD})`);
-                  }}
-                  className="min-h-[32px] px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
-                >
-                  Promo (${APP_PROMO_PRICE_USD})
-                </button>
+              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5`}>
+                {pricing.isPromoActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSaleAmountStr(String(APP_PROMO_PRICE_USD));
+                      if (!saleNotes) setSaleNotes(`Licencia promo (${APP_PROMO_PRICE_USD})`);
+                    }}
+                    className="min-h-[32px] px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
+                  >
+                    Promo (${APP_PROMO_PRICE_USD})
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1800,7 +1802,9 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   }}
                   className="min-h-[32px] px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 transition-colors"
                 >
-                  Regular (${APP_REGULAR_PRICE_USD})
+                  {pricing.isPromoActive
+                    ? `Regular (${APP_REGULAR_PRICE_USD})`
+                    : `Licencia (${APP_REGULAR_PRICE_USD})`}
                 </button>
                 <button
                   type="button"
@@ -2135,7 +2139,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   );
                   setComposerCategory('activacion');
                   setComposerText(
-                    `Hola, tu prueba gratuita de Mi Negocio está por vencer. Si deseas activar tu licencia completa ($${pricing.currentPriceUsd} USD), aquí tienes los datos de pago:\n\n${
+                    `Hola, tu prueba gratuita de Mi Negocio Móvil está por vencer. Si deseas activar tu licencia completa ($${pricing.currentPriceUsd} USD), aquí tienes los datos de pago:\n\n${
                       hasAnyPaymentMethod(paymentSettings)
                         ? formatPaymentMethodsSummary(paymentSettings)
                         : 'Escríbenos aquí mismo para coordinar tu activación.'
@@ -2251,7 +2255,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 onClick={() => {
                   setComposerCategory('activacion');
                   setComposerText(
-                    `¡Pago verificado! Tu licencia completa de Mi Negocio ($${pricing.currentPriceUsd} USD) ya está activada de forma permanente. Gracias por tu confianza.`
+                    `¡Pago verificado! Tu licencia completa de Mi Negocio Móvil ($${pricing.currentPriceUsd} USD) ya está activada de forma permanente. Gracias por tu confianza.`
                   );
                 }}
                 className="min-h-[32px] px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
@@ -2330,7 +2334,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
                     composerText.trim() ||
-                      `Hola, te escribe soporte de Mi Negocio (${cleanShareUrl}).`
+                      `Hola, te escribe soporte de Mi Negocio Móvil (${cleanShareUrl}).`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -2561,7 +2565,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                     msg,
                                     'resolved',
                                     replyVal.trim() ||
-                                      `¡Pago confirmado! Tu licencia completa de Mi Negocio ya fue activada en la nube.`
+                                      `¡Pago confirmado! Tu licencia completa de Mi Negocio Móvil ya fue activada en la nube.`
                                   );
                                 }}
                                 className="min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 disabled:opacity-50 transition-colors"

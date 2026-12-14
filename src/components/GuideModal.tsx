@@ -179,7 +179,7 @@ const ADMIN_OWNER_LESSONS: GuideLesson[] = [
   },
   {
     id: 'admin_payment_support',
-    title: '6. Pagar Licencia ($15), Adjuntar Comprobante y Soporte',
+    title: '6. Pagar Licencia ($20), Adjuntar Comprobante y Soporte',
     targetTab: 'caja',
     targetLabel: 'Ir a Caja',
     summary:
@@ -190,7 +190,7 @@ const ADMIN_OWNER_LESSONS: GuideLesson[] = [
       'Espera en esa misma ventana la respuesta del desarrollador: en modo Nube se activa en tiempo real; en modo Local recibes tu llave FULL.',
     ],
     example:
-      'Realizas tu Pago Móvil ($15 en promo primeras 10 cuentas, luego $20 regular), adjuntas el capture desde "Soporte → Mensajes y Pagos" y al confirmarlo el desarrollador, tu app queda ilimitada.',
+      'Realizas tu Pago Móvil ($20 USD pago único), adjuntas el capture desde "Soporte → Mensajes y Pagos" y al confirmarlo el desarrollador, tu app queda ilimitada.',
   },
 ];
 
@@ -219,7 +219,7 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
       'Recibe capturas y documentos PDF de comprobantes enviados por tus clientes, amplíalos o descárgalos y responde dentro de la misma app.',
     steps: [
       'En "Licencias → Mensajes" revisa las solicitudes entrantes; si tienen un comprobante adjunto verás la miniatura para ampliar o descargar.',
-      'Usa los botones directos dentro del mensaje para "Liberar Licencia Nube" ($15 primeras 10 cuentas / $20 regular) o "Generar Llave FULL" (si usa modo sin correo).',
+      'Usa los botones directos dentro del mensaje para "Liberar Licencia Nube" ($20 USD) o "Generar Llave FULL" (si usa modo sin correo).',
       'Utiliza las plantillas rápidas del compositor ("+ Insertar Datos de Pago", "+ Confirmar Licencia Activada", "+ Recordar Mantenimiento") o adjunta imágenes/guías.',
     ],
     example:
@@ -231,7 +231,7 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
     targetTab: 'creator',
     targetLabel: 'Ir a Licencias',
     summary:
-      'Administra el ciclo de prueba (7 días), activación completa ($15 promo primeras 10 cuentas / $20 regular), mantenimiento opcional ($1/mes) y códigos temporales de recuperación.',
+      'Administra el ciclo de prueba (7 días), activación completa ($20 USD pago único), mantenimiento opcional ($1/mes) y códigos temporales de recuperación.',
     steps: [
       'En "Licencias → Licencias Nube" filtra negocios por Prueba, Activa o Suspendida y revisa la alerta superior si hay pruebas por vencer en <= 2 días.',
       'Para clientes en modo local sin correo, pega su Código de Instalación (MN-XXXX-XXXX) en el generador para crear su llave FULL única.',
@@ -246,7 +246,7 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
     targetTab: 'creator',
     targetLabel: 'Ir a Licencias',
     summary:
-      'Lleva tu libro contable de licencias vendidas ($15 promo / $20 regular) y renovaciones de mantenimiento ($1/mes) con exportación directa para Excel.',
+      'Lleva tu libro contable de licencias vendidas ($20 USD pago único) y renovaciones de mantenimiento ($1/mes) con exportación directa para Excel.',
     steps: [
       'Cada vez que actives un cliente (Nube u Offline), registra o edita su venta en "Licencias → Cuentas Vendidas".',
       'Consulta los totales acumulados en dólares, filtra por modo de acceso y verifica quién está al día en mantenimiento.',

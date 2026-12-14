@@ -729,7 +729,7 @@ export default function App() {
             id: snap.id,
             ownerId: d.ownerId,
             email: d.email || '',
-            businessName: d.businessName || 'Mi Negocio',
+            businessName: d.businessName || 'Mi Negocio Móvil',
             status: d.status,
             trialEndsAtMs: Number(d.trialEndsAtMs) || 0,
             maintenanceUntilMs:
@@ -758,7 +758,7 @@ export default function App() {
         id: docSnap.id,
         senderUid: typeof d.senderUid === 'string' ? d.senderUid : '',
         senderEmail: typeof d.senderEmail === 'string' ? d.senderEmail : '',
-        businessName: typeof d.businessName === 'string' && d.businessName ? d.businessName : 'Mi Negocio',
+        businessName: typeof d.businessName === 'string' && d.businessName ? d.businessName : 'Mi Negocio Móvil',
         senderName: typeof d.senderName === 'string' && d.senderName ? d.senderName : 'Usuario',
         deviceCode: typeof d.deviceCode === 'string' ? d.deviceCode : '',
         category:
@@ -791,7 +791,7 @@ export default function App() {
               id: docSnap.id,
               ownerId: d.ownerId,
               email: d.email || '',
-              businessName: d.businessName || 'Mi Negocio',
+              businessName: d.businessName || 'Mi Negocio Móvil',
               status: d.status,
               trialEndsAtMs: Number(d.trialEndsAtMs) || 0,
               maintenanceUntilMs:
@@ -816,7 +816,7 @@ export default function App() {
               ownerId: d.ownerId,
               licenseId: d.licenseId || '',
               clientName: d.clientName || 'Cliente',
-              businessName: d.businessName || 'Mi Negocio',
+              businessName: d.businessName || 'Mi Negocio Móvil',
               contact: d.contact || '',
               accessMode: d.accessMode === 'cloud' ? 'cloud' : 'offline',
               deviceCode: d.deviceCode || '',
@@ -896,7 +896,7 @@ export default function App() {
           const d = snap.data();
           setCloudBusiness({
             ownerId: d.ownerId,
-            name: d.name || 'Mi Negocio',
+            name: d.name || 'Mi Negocio Móvil',
             rate: parseNum(d.rate),
             masterPin: d.masterPin || '1234',
             recoveryData: typeof d.recoveryData === 'string' ? d.recoveryData : undefined,
@@ -3867,7 +3867,7 @@ export default function App() {
       return (
         <>
           <PublicStorefrontView
-            businessName={targetBiz?.name || 'Mi Negocio'}
+            businessName={targetBiz?.name || 'Mi Negocio Móvil'}
             logoData={targetBiz?.logoData}
             mascotName={targetBiz?.mascotName}
             mascotData={targetBiz?.mascotData}
@@ -4015,7 +4015,7 @@ export default function App() {
                     await sendDeveloperMessage({
                       senderUid: firebaseUser.uid,
                       senderEmail: firebaseUser.email || '',
-                      businessName: business?.name || cloudLicense?.businessName || 'Mi Negocio',
+                      businessName: business?.name || cloudLicense?.businessName || 'Mi Negocio Móvil',
                       senderName: currentStaff?.name || business?.name || 'Cliente',
                       deviceCode: devCode,
                       category: 'activacion',
@@ -4081,7 +4081,7 @@ export default function App() {
           activeBusinessUid={activeBusinessUid}
           preferredStaffId={preferredStaffId}
           staff={staffList}
-          businessName={business?.name || 'Mi Negocio'}
+          businessName={business?.name || 'Mi Negocio Móvil'}
           logoData={business?.logoData}
           mascotData={business?.mascotData}
           savedRate={activeRate}
@@ -4145,11 +4145,11 @@ export default function App() {
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <BrandLogoBadge
               logoData={business?.logoData}
-              businessName={business?.name || 'Mi Negocio'}
+              businessName={business?.name || 'Mi Negocio Móvil'}
               sizeClass="w-8 h-8"
             />
             <h1 className="font-display text-sm sm:text-base font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap truncate max-w-[95px] sm:max-w-[185px]">
-              {business?.name || 'Mi Negocio'}
+              {business?.name || 'Mi Negocio Móvil'}
             </h1>
             <HolidayHeaderBadge holidayId={effectiveHoliday} />
           </div>
@@ -4423,7 +4423,7 @@ export default function App() {
         <div className="bg-blue-600 text-white">
           <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium">
-              Hay una nueva actualización de Mi Negocio lista para aplicar (sin perder tus datos).
+              Hay una nueva actualización de Mi Negocio Móvil lista para aplicar (sin perder tus datos).
             </span>
             <button
               type="button"
@@ -4522,7 +4522,7 @@ export default function App() {
         {activeTab === 'caja' && (
           <CajaTab
             uid={activeOwnerUid}
-            businessName={business?.name || 'Mi Negocio'}
+            businessName={business?.name || 'Mi Negocio Móvil'}
             logoData={business?.logoData}
             mascotName={business?.mascotName}
             mascotData={business?.mascotData}
@@ -4821,7 +4821,7 @@ export default function App() {
           <InventariosTab
             currentStaff={currentStaff}
             isBusinessOwner={isBusinessOwner}
-            businessName={business?.name || 'Mi Negocio'}
+            businessName={business?.name || 'Mi Negocio Móvil'}
             mascotName={business?.mascotName}
             mascotData={business?.mascotData}
             mascotAlertData={business?.mascotAlertData}
@@ -5177,7 +5177,7 @@ export default function App() {
 
         {activeTab === 'fia' && (
           <FiadosTab
-            businessName={business?.name || 'Mi Negocio'}
+            businessName={business?.name || 'Mi Negocio Móvil'}
             logoData={business?.logoData}
             mascotName={business?.mascotName}
             mascotData={business?.mascotData}
@@ -5818,7 +5818,7 @@ export default function App() {
         initialTab={supportInitialTab}
         mode={isCloud ? 'cloud' : 'local'}
         deviceCode={effectiveLicense?.deviceCode || getOrCreateDeviceCode()}
-        businessName={business?.name || 'Mi Negocio'}
+        businessName={business?.name || 'Mi Negocio Móvil'}
         senderName={currentStaff.name}
         senderEmail={firebaseUser?.email}
         paymentSettings={paymentSettings}
@@ -5829,7 +5829,7 @@ export default function App() {
             await sendDeveloperMessage({
               senderUid: firebaseUser.uid,
               senderEmail: firebaseUser.email || '',
-              businessName: business?.name || 'Mi Negocio',
+              businessName: business?.name || 'Mi Negocio Móvil',
               senderName: currentStaff.name,
               deviceCode: effectiveLicense?.deviceCode || getOrCreateDeviceCode(),
               category: cat,

@@ -102,7 +102,7 @@ export async function findLinkedBusinessesForEmail(email: string): Promise<Staff
       return {
         id: d.id,
         ownerId: String(data.ownerId || ''),
-        businessName: String(data.businessName || 'Mi Negocio'),
+        businessName: String(data.businessName || 'Mi Negocio Móvil'),
         staffId: String(data.staffId || ''),
         staffName: String(data.staffName || 'Usuario'),
         role: data.role === 'admin' ? 'admin' : 'cajero',
@@ -185,7 +185,7 @@ export async function syncStaffAccessForMember(params: {
     const existing = await getDoc(accessRef);
     const payload = {
       ownerId,
-      businessName: truncate(businessName.trim() || 'Mi Negocio', 80),
+      businessName: truncate(businessName.trim() || 'Mi Negocio Móvil', 80),
       staffId,
       staffName: truncate(staffName.trim() || 'Usuario', 60),
       role,
@@ -218,7 +218,7 @@ export async function createAutonomousCloudBusiness(params: {
 }): Promise<StaffMember> {
   const { uid, businessName, adminName, adminPin, masterPin, rate, recoveryData, linkedEmail } = params;
   const bizPath = `businesses/${uid}`;
-  const cleanBiz = truncate(businessName.trim() || 'Mi Negocio', 80);
+  const cleanBiz = truncate(businessName.trim() || 'Mi Negocio Móvil', 80);
   const cleanAdmin = truncate(adminName.trim() || 'Administrador', 60);
   const cleanPin = truncate(adminPin.trim() || '1234', 32);
   const cleanMaster = truncate(masterPin.trim() || cleanPin, 32);
@@ -534,7 +534,7 @@ export async function createStaffMember(
     if (normEmail) {
       await syncStaffAccessForMember({
         ownerId: uid,
-        businessName: businessName || 'Mi Negocio',
+        businessName: businessName || 'Mi Negocio Móvil',
         staffId: id,
         staffName: cleanName,
         role,
@@ -2170,7 +2170,7 @@ export async function syncPublicStorefrontCatalog(params: {
   try {
     await setDoc(doc(db, 'publicStorefronts', uid), {
       ownerId: uid,
-      businessName: truncate(businessName.trim() || 'Mi Negocio', 80),
+      businessName: truncate(businessName.trim() || 'Mi Negocio Móvil', 80),
       rate: +Math.max(0.01, rate).toFixed(2),
       active: Boolean(storefrontSettings.active),
       deliveryEnabled: Boolean(storefrontSettings.deliveryEnabled),
@@ -2227,7 +2227,7 @@ export async function loadPublicStorefront(
 
   return {
     businessId: cleanId,
-    businessName: String(d.businessName || 'Mi Negocio'),
+    businessName: String(d.businessName || 'Mi Negocio Móvil'),
     ...(typeof d.logoData === 'string' && d.logoData ? { logoData: d.logoData } : {}),
     ...(typeof d.mascotName === 'string' && d.mascotName ? { mascotName: d.mascotName } : {}),
     ...(typeof d.mascotData === 'string' && d.mascotData ? { mascotData: d.mascotData } : {}),
@@ -3181,7 +3181,7 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
 
     ownerStaff = await createAutonomousCloudBusiness({
       uid,
-      businessName: bizConfig.name || 'Mi Negocio',
+      businessName: bizConfig.name || 'Mi Negocio Móvil',
       adminName: localOwner?.name || 'Administrador',
       adminPin: localOwner?.pin || bizConfig.masterPin || '1234',
       masterPin: bizConfig.masterPin || localOwner?.pin || '1234',
@@ -3697,7 +3697,7 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
     for (const inv of staffInvitesToSync) {
       await syncStaffAccessForMember({
         ownerId: uid,
-        businessName: bizConfig.name || 'Mi Negocio',
+        businessName: bizConfig.name || 'Mi Negocio Móvil',
         staffId: inv.staffId,
         staffName: inv.staffName,
         role: inv.role,

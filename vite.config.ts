@@ -23,8 +23,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Mi Negocio — Control Comercial',
-          short_name: 'Mi Negocio',
+          name: 'Mi Negocio Móvil — Control Comercial',
+          short_name: 'Mi Negocio Móvil',
           description: 'Control integral de caja, inventarios, fiados, tasas de cambio y turnos con respaldo en la nube y modo sin conexión.',
           lang: 'es',
           dir: 'ltr',

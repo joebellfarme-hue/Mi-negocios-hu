@@ -157,7 +157,7 @@ interface InventariosTabProps {
 export const InventariosTab: React.FC<InventariosTabProps> = ({
   currentStaff,
   isBusinessOwner = true,
-  businessName = 'Mi Negocio',
+  businessName = 'Mi Negocio Móvil',
   mascotName,
   mascotData,
   mascotAlertData,

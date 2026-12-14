@@ -28,7 +28,7 @@ const PWAInstallGuideModal: React.FC<{
     <Modal open={open} onClose={onClose} title="Instalar App en tu Teléfono">
       <div className="space-y-4 text-sm text-[var(--text-secondary)]">
         <p className="text-xs leading-relaxed">
-          Instala <strong>Mi Negocio</strong> en la pantalla de inicio para abrirla a pantalla completa, más rápido y sin conexión.
+          Instala <strong>Mi Negocio Móvil</strong> en la pantalla de inicio para abrirla a pantalla completa, más rápido y sin conexión.
         </p>
 
         {isDevPreview && (

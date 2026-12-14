@@ -15,7 +15,7 @@ export const CREATOR_EMAIL = 'joebellfarme@gmail.com';
 export const PUBLIC_APP_URL =
   'https://ais-pre-shuvq2woztyelstjlbxz27-940731263085.us-east1.run.app';
 export const APP_REGULAR_PRICE_USD = 20;
-export const APP_PROMO_PRICE_USD = 15;
+export const APP_PROMO_PRICE_USD = 20;
 export const APP_PROMO_MAX_ACCOUNTS = 10;
 export const APP_PRICE_USD = APP_REGULAR_PRICE_USD;
 export const MAINTENANCE_PRICE_USD = 1;
@@ -34,8 +34,9 @@ export interface LicensePricingInfo {
 
 export function getEffectiveLicensePricing(activatedCount?: number): LicensePricingInfo {
   const safeCount = Math.max(0, Math.floor(Number(activatedCount) || 0));
-  const isPromoActive = safeCount < APP_PROMO_MAX_ACCOUNTS;
-  const promoRemaining = Math.max(0, APP_PROMO_MAX_ACCOUNTS - safeCount);
+  const isPromoActive =
+    APP_PROMO_PRICE_USD < APP_REGULAR_PRICE_USD && safeCount < APP_PROMO_MAX_ACCOUNTS;
+  const promoRemaining = isPromoActive ? Math.max(0, APP_PROMO_MAX_ACCOUNTS - safeCount) : 0;
   return {
     regularPriceUsd: APP_REGULAR_PRICE_USD,
     promoPriceUsd: APP_PROMO_PRICE_USD,
@@ -111,7 +112,7 @@ export function formatPaymentMethodsSummary(settings: CreatorPaymentSettings): s
     ? `Promo primeras ${pricing.promoLimit} cuentas: $${pricing.promoPriceUsd} (quedan ${pricing.promoRemaining} cupos; luego $${pricing.regularPriceUsd})`
     : `Licencia completa: $${pricing.regularPriceUsd} pago único`;
   const lines: string[] = [
-    `💳 *Datos para pagar Mi Negocio* (${priceLine} · Mant. opcional $${MAINTENANCE_PRICE_USD}/mes):`,
+    `💳 *Datos para pagar Mi Negocio Móvil* (${priceLine} · Mant. opcional $${MAINTENANCE_PRICE_USD}/mes):`,
   ];
   if (settings.pagoMovil.trim()) {
     lines.push(`\n📲 *Pago Móvil:*\n${settings.pagoMovil.trim()}`);
@@ -600,7 +601,7 @@ export async function ensureCloudLicense(params: {
       await setDoc(ref, {
         ownerId: uid,
         email: truncate(email || '', 120),
-        businessName: truncate((businessName || 'Mi Negocio').trim() || 'Mi Negocio', 80),
+        businessName: truncate((businessName || 'Mi Negocio Móvil').trim() || 'Mi Negocio Móvil', 80),
         status: isCreatorEmail(email) ? 'active' : 'trial',
         trialEndsAtMs: Date.now() + TRIAL_MS,
         deviceCode: getOrCreateDeviceCode(),
@@ -683,7 +684,7 @@ export async function createSoldAccount(params: {
       ownerId: params.ownerId,
       licenseId: truncate((params.licenseId || '').trim(), 128),
       clientName: truncate(params.clientName.trim() || 'Cliente', 80),
-      businessName: truncate(params.businessName.trim() || 'Mi Negocio', 80),
+      businessName: truncate(params.businessName.trim() || 'Mi Negocio Móvil', 80),
       contact: truncate((params.contact || '').trim(), 120),
       accessMode: params.accessMode,
       deviceCode: truncate((params.deviceCode || '').trim().toUpperCase(), 32),
@@ -716,7 +717,7 @@ export async function updateSoldAccount(
   try {
     await updateDoc(doc(db, 'soldAccounts', saleId), {
       clientName: truncate(updates.clientName.trim() || 'Cliente', 80),
-      businessName: truncate(updates.businessName.trim() || 'Mi Negocio', 80),
+      businessName: truncate(updates.businessName.trim() || 'Mi Negocio Móvil', 80),
       contact: truncate(updates.contact.trim(), 120),
       amountUsd: Math.max(0, +Number(updates.amountUsd || 0).toFixed(2)),
       paymentMethod: truncate(updates.paymentMethod.trim(), 60),
@@ -754,7 +755,7 @@ export async function sendDeveloperMessage(params: {
     const payload: Record<string, unknown> = {
       senderUid: params.senderUid,
       senderEmail: truncate(params.senderEmail.trim(), 120),
-      businessName: truncate(params.businessName.trim() || 'Mi Negocio', 80),
+      businessName: truncate(params.businessName.trim() || 'Mi Negocio Móvil', 80),
       senderName: truncate(params.senderName.trim() || 'Usuario', 60),
       deviceCode: truncate(params.deviceCode.trim().toUpperCase(), 32),
       category: params.category,

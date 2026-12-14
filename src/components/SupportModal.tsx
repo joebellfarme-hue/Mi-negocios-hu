@@ -107,7 +107,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   const pricing = getEffectiveLicensePricing(paymentSettings.activatedCount);
 
   const buildReferralInvite = () =>
-    `Te recomiendo *Mi Negocio* para controlar tu Caja, Inventarios y Fiados desde el teléfono.\n\nTienes *7 días de prueba gratis*. Si te gusta, la licencia completa cuesta $${pricing.regularPriceUsd} pago único (${
+    `Te recomiendo *Mi Negocio Móvil* para controlar tu Caja, Inventarios y Fiados desde el teléfono.\n\nTienes *7 días de prueba gratis*. Si te gusta, la licencia completa cuesta $${pricing.regularPriceUsd} pago único (${
       pricing.isPromoActive
         ? `promo lanzamiento $${pricing.promoPriceUsd} para las primeras ${pricing.promoLimit} cuentas — quedan ${pricing.promoRemaining} cupos`
         : 'licencia permanente'
@@ -159,12 +159,12 @@ export const SupportModal: React.FC<SupportModalProps> = ({
 
   const handleShareLocalAttachment = async () => {
     const ticket = buildFormattedTicket(
-      messageText.trim() || 'Hola, adjunto comprobante de pago / soporte para Mi Negocio.'
+      messageText.trim() || 'Hola, adjunto comprobante de pago / soporte para Mi Negocio Móvil.'
     );
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         const shareData: ShareData = {
-          title: `Mi Negocio (${deviceCode})`,
+          title: `Mi Negocio Móvil (${deviceCode})`,
           text: ticket,
         };
         if (attachment) {
@@ -249,7 +249,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Recomendar Mi Negocio',
+          title: 'Recomendar Mi Negocio Móvil',
           text,
           url: referralUrl,
         });
@@ -262,7 +262,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   };
 
   const localTicketPreview = buildFormattedTicket(
-    messageText.trim() || 'Hola, necesito soporte / activación para Mi Negocio.'
+    messageText.trim() || 'Hola, necesito soporte / activación para Mi Negocio Móvil.'
   );
 
   const localWhatsappHref = buildWhatsappLink(
@@ -271,7 +271,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   );
 
   const localMailtoHref = `mailto:${CREATOR_EMAIL}?subject=${encodeURIComponent(
-    `Mi Negocio - ${CATEGORY_LABELS[category]} (${deviceCode})`
+    `Mi Negocio Móvil - ${CATEGORY_LABELS[category]} (${deviceCode})`
   )}&body=${encodeURIComponent(localTicketPreview)}`;
 
   return (
@@ -338,7 +338,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                     <a
                       href={buildWhatsappLink(
                         paymentSettings.creatorWhatsapp,
-                        `Hola, necesito los datos de pago para activar Mi Negocio (${deviceCode}).`
+                        `Hola, necesito los datos de pago para activar Mi Negocio Móvil (${deviceCode}).`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -599,7 +599,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
             <div className="rounded-xl bg-blue-50 border border-blue-200 p-3.5 space-y-1.5 text-xs text-blue-950 leading-relaxed">
               <p className="font-bold">Comparte tu enlace de referido</p>
               <p>
-                Recomienda <strong>Mi Negocio</strong> a otros comercios o conocidos con tu código personal{' '}
+                Recomienda <strong>Mi Negocio Móvil</strong> a otros comercios o conocidos con tu código personal{' '}
                 <span className="font-mono-num font-bold">{deviceCode}</span>. Cuando se registren desde tu enlace quedará guardado que llegaron recomendados por ti.
               </p>
             </div>

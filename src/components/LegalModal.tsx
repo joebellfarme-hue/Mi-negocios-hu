@@ -59,7 +59,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 Privacidad y Condiciones de Uso
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                Mi Negocio · Control Comercial · Vigente 2026
+                Mi Negocio Móvil · Control Comercial · Vigente 2026
               </p>
             </div>
           </div>
@@ -157,7 +157,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   1. Licencia Comercial No Exclusiva y Uso Permitido
                 </h4>
                 <p>
-                  Al usar Mi Negocio recibes una licencia comercial no exclusiva, intransferible y revocable en caso de incumplimiento para administrar tu propio comercio o negocio autorizado.
+                  Al usar Mi Negocio Móvil recibes una licencia comercial no exclusiva, intransferible y revocable en caso de incumplimiento para administrar tu propio comercio o negocio autorizado.
                 </p>
                 <p>
                   Queda estrictamente prohibida la copia no autorizada, modificación, ingeniería inversa, sublicenciamiento, distribución comercial o reventa de la aplicación o de sus llaves de activación sin autorización expresa y por escrito del titular ({CREATOR_EMAIL}).
@@ -169,7 +169,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   2. Prueba Gratuita, Precio de Licencia y Mantenimiento
                 </h4>
                 <p>
-                  Cada cuenta o dispositivo nuevo dispone de una prueba gratuita de <strong>{TRIAL_DAYS} días</strong>. Al concluir el período de prueba, para continuar operando el punto de venta es necesario adquirir la licencia completa por <strong>${APP_PRICE_USD} USD (pago único)</strong>. Como promoción de lanzamiento, las primeras <strong>{APP_PROMO_MAX_ACCOUNTS} cuentas activadas</strong> acceden a una tarifa especial de <strong>${APP_PROMO_PRICE_USD} USD</strong>.
+                  Cada cuenta o dispositivo nuevo dispone de una prueba gratuita de <strong>{TRIAL_DAYS} días</strong>. Al concluir el período de prueba, para continuar operando el punto de venta es necesario adquirir la licencia completa por <strong>${APP_PRICE_USD} USD (pago único)</strong>.
                 </p>
                 <p>
                   Adicionalmente, se ofrece un plan opcional de mantenimiento continuo, mejoras y soporte prioritario por <strong>${MAINTENANCE_PRICE_USD} USD/mes</strong>.

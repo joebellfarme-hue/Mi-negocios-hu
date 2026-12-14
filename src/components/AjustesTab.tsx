@@ -587,7 +587,7 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
         Array.isArray(parsed.rlLoadouts);
 
       if (!hasRecognized) {
-        onToast('error', 'El código de respaldo no coincide con el formato de Mi Negocio');
+        onToast('error', 'El código de respaldo no coincide con el formato de Mi Negocio Móvil');
         return null;
       }
 
@@ -2388,7 +2388,7 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
         </div>
 
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-          Comparte tu enlace personal con otros comercios o conocidos para que prueben la app gratis por 7 días (licencia regular ${APP_REGULAR_PRICE_USD} · promo ${APP_PROMO_PRICE_USD} primeras {APP_PROMO_MAX_ACCOUNTS} cuentas · mantenimiento opcional ${MAINTENANCE_PRICE_USD}/mes).
+          Comparte tu enlace personal con otros comercios o conocidos para que prueben la app gratis por 7 días (licencia completa ${APP_REGULAR_PRICE_USD} · mantenimiento opcional ${MAINTENANCE_PRICE_USD}/mes).
         </p>
 
         <div className="rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] px-3 py-2.5 text-xs font-mono-num text-[var(--text-primary)] break-all select-all">
@@ -2417,7 +2417,7 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
             type="button"
             onClick={async () => {
               const link = buildReferralLink(deviceCode);
-              const msg = `Te recomiendo *Mi Negocio* (Caja, Inventarios y Fiados). Tienes 7 días de prueba gratis. Descárgala aquí: ${link}`;
+              const msg = `Te recomiendo *Mi Negocio Móvil* (Caja, Inventarios y Fiados). Tienes 7 días de prueba gratis. Descárgala aquí: ${link}`;
               try {
                 await navigator.clipboard.writeText(msg);
                 onToast('success', 'Invitación copiada para WhatsApp');
@@ -2435,11 +2435,11 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
             type="button"
             onClick={async () => {
               const link = buildReferralLink(deviceCode);
-              const msg = `Te recomiendo Mi Negocio (Caja, Inventarios y Fiados). Pruébala gratis 7 días aquí: ${link}`;
+              const msg = `Te recomiendo Mi Negocio Móvil (Caja, Inventarios y Fiados). Pruébala gratis 7 días aquí: ${link}`;
               if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
                 try {
                   await navigator.share({
-                    title: 'Recomendar Mi Negocio',
+                    title: 'Recomendar Mi Negocio Móvil',
                     text: msg,
                     url: link,
                   });
