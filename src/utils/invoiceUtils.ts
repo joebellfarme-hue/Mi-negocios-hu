@@ -1109,15 +1109,36 @@ export function buildWhatsappFiadoNoticeText(params: {
   clientName: string;
   description: string;
   amountUsd: number;
+  originalAmountUsd?: number;
+  dueDate?: string;
   rate: number;
   dateStr?: string;
 }): string {
-  const { businessName, clientName, description, amountUsd, rate, dateStr } = params;
+  const {
+    businessName,
+    clientName,
+    description,
+    amountUsd,
+    originalAmountUsd,
+    dueDate,
+    rate,
+    dateStr,
+  } = params;
+  const orig =
+    originalAmountUsd && originalAmountUsd > amountUsd ? originalAmountUsd : amountUsd;
+  const paid = Math.max(0, +(orig - amountUsd).toFixed(2));
   return [
     `Hola *${clientName}*, te saludamos de *${businessName}*.`,
     `Te compartimos el resumen de tu cuenta pendiente${dateStr ? ` (desde ${dateStr})` : ''}:`,
-    `• Detalle: ${description}`,
-    `• Saldo pendiente: *${formatUsd(amountUsd)}* (${formatBs(amountUsd, rate)})`,
+    `• Productos: ${description}`,
+    ...(paid > 0
+      ? [
+          `• Total cuenta: ${formatUsd(orig)}`,
+          `• Abonado: ${formatUsd(paid)}`,
+        ]
+      : []),
+    `• Restante por pagar: *${formatUsd(amountUsd)}* (${formatBs(amountUsd, rate)})`,
+    ...(dueDate ? [`• Fecha acordada de pago: *${dueDate}*`] : []),
     `• Tasa de referencia actual: ${formatNum(rate, 2)} Bs/$`,
     `¡Gracias por tu confianza!`,
   ].join('\n');

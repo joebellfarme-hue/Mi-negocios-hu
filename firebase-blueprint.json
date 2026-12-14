@@ -21,6 +21,7 @@
         "mascotCelebrationData": { "type": "string", "maxLength": 140000 },
         "themeId": { "type": "string", "enum": ["light", "dark", "dawn", "twilight", "pro"] },
         "holidayEffectsEnabled": { "type": "boolean" },
+        "storefrontData": { "type": "string", "maxLength": 16000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -94,6 +95,10 @@
         "imageData": { "type": "string", "maxLength": 140000 },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "expirationDate": { "type": "string", "maxLength": 16 },
+        "lotsData": { "type": "string", "maxLength": 16000 },
+        "qualityTier": { "type": "string", "enum": ["economico", "estandar", "premium"] },
+        "createdAtTs": { "type": "number" },
+        "lastSoldTs": { "type": "number" },
         "pinnedBestSeller": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -121,6 +126,7 @@
         "paymentSummary": { "type": "string", "maxLength": 300 },
         "invoiceData": { "type": "string", "maxLength": 8000 },
         "receiptPhotoData": { "type": "string", "maxLength": 140000 },
+        "satisfactionRating": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "ts", "dateStr", "timeStr", "description", "amountUsd", "amountBs", "profitUsd", "rate", "type", "staffName", "clientName", "createdAt"]
@@ -132,10 +138,13 @@
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "dateStr": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "dueDate": { "type": "string", "maxLength": 16 },
         "clientName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "customerPhone": { "type": "string", "maxLength": 32 },
         "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "amountUsd": { "type": "number" },
+        "initialAmountUsd": { "type": "number" },
+        "paidUsd": { "type": "number" },
         "profitUsd": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -339,6 +348,8 @@
         "phone": { "type": "string", "maxLength": 32 },
         "address": { "type": "string", "maxLength": 240 },
         "notes": { "type": "string", "maxLength": 300 },
+        "satisfactionScore": { "type": "number" },
+        "lastRatedTs": { "type": "number" },
         "updatedAtTs": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -346,10 +357,11 @@
     },
     "SupplierPayable": {
       "title": "SupplierPayable",
-      "description": "Cuentas por pagar a proveedores con fecha de vencimiento y control de abonos.",
+      "description": "Cuentas por pagar a proveedores o gastos fijos con fecha de vencimiento y control de abonos.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["supplier", "fixed_expense"] },
         "supplierName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "invoiceNo": { "type": "string", "maxLength": 32 },
         "description": { "type": "string", "minLength": 1, "maxLength": 300 },
@@ -401,12 +413,98 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "denomination", "serial", "reportedBy", "ts", "dateStr", "createdAt"]
+    },
+    "ReturnableLoan": {
+      "title": "ReturnableLoan",
+      "description": "Préstamo y devolución de envases, botellas o cestas retornables por cliente o proveedor.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "partyType": { "type": "string", "enum": ["client", "supplier"] },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "itemType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "qtyLoaned": { "type": "number" },
+        "qtyReturned": { "type": "number" },
+        "depositUsd": { "type": "number" },
+        "dateStr": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "returned"] },
+        "ts": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "partyType", "partyName", "itemType", "qtyLoaned", "qtyReturned", "dateStr", "status", "ts", "createdAt", "updatedAt"]
+    },
+    "PublicStorefront": {
+      "title": "PublicStorefront",
+      "description": "Catálogo público sin datos sensibles para pedidos por QR.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rate": { "type": "number" },
+        "active": { "type": "boolean" },
+        "deliveryEnabled": { "type": "boolean" },
+        "logoData": { "type": "string", "maxLength": 140000 },
+        "mascotName": { "type": "string", "maxLength": 40 },
+        "mascotData": { "type": "string", "maxLength": 140000 },
+        "storefrontData": { "type": "string", "maxLength": 16000 },
+        "catalogData": { "type": "string", "maxLength": 700000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "rate", "active", "deliveryEnabled", "storefrontData", "catalogData", "updatedAt"]
+    },
+    "StorefrontOrder": {
+      "title": "StorefrontOrder",
+      "description": "Pedido remoto por QR con bloqueo de un solo uso y gestión de delivery.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderCode": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "qrToken": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "qrLocked": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["recibido", "listo", "en_camino", "entregado", "cancelado"] },
+        "paymentStatus": { "type": "string", "enum": ["pago_al_retirar", "pagado"] },
+        "fulfillmentType": { "type": "string", "enum": ["pickup", "delivery"] },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customerPhone": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "deliveryAddress": { "type": "string", "maxLength": 240 },
+        "deliveryZoneName": { "type": "string", "maxLength": 60 },
+        "deliveryFeeUsd": { "type": "number" },
+        "courierId": { "type": "string", "maxLength": 64 },
+        "courierName": { "type": "string", "maxLength": 60 },
+        "courierPhone": { "type": "string", "maxLength": 32 },
+        "courierReconciled": { "type": "boolean" },
+        "itemsData": { "type": "string", "minLength": 2, "maxLength": 24000 },
+        "subtotalUsd": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "rateSnapshot": { "type": "number" },
+        "createdAtTs": { "type": "number" },
+        "dateStr": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "timeStr": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "deliveredAtTs": { "type": "number" },
+        "deliveredBy": { "type": "string", "maxLength": 60 },
+        "satisfactionRating": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderCode", "qrToken", "qrLocked", "status", "paymentStatus", "fulfillmentType", "customerName", "customerPhone", "deliveryFeeUsd", "itemsData", "subtotalUsd", "totalUsd", "rateSnapshot", "createdAtTs", "dateStr", "timeStr", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/appSettings/{settingId}": {
       "schema": { "$ref": "#/entities/PaymentSettings" },
       "description": "Configuración pública de métodos de pago publicada por el desarrollador."
+    },
+    "/publicStorefronts/{businessId}": {
+      "schema": { "$ref": "#/entities/PublicStorefront" },
+      "description": "Menú público QR sin datos privados de negocio."
+    },
+    "/publicStorefronts/{businessId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/StorefrontOrder" },
+      "description": "Pedidos remotos creados desde el menú QR con candado de un solo uso."
     },
     "/licenses/{licenseId}": {
       "schema": { "$ref": "#/entities/LicenseRecord" },
@@ -483,6 +581,10 @@
     "/businesses/{businessId}/counterfeitBills/{billId}": {
       "schema": { "$ref": "#/entities/CounterfeitBillRecord" },
       "description": "Registro compartido de seriales de billetes falsos o sospechosos reportados en mostrador."
+    },
+    "/businesses/{businessId}/returnables/{loanId}": {
+      "schema": { "$ref": "#/entities/ReturnableLoan" },
+      "description": "Préstamos y devoluciones de envases, botellas y cestas retornables."
     }
   }
 }

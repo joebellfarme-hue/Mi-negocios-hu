@@ -953,7 +953,8 @@ service cloud.firestore {
           && isValidReturnableLoan(incoming(), businessId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['qtyReturned', 'status', 'notes', 'updatedAt']);
         allow delete: if isValidId(businessId) && isValidId(loanId) && isBusinessMember(businessId);
       }
     }
@@ -988,7 +989,21 @@ service cloud.firestore {
           && isValidStorefrontOrder(incoming(), businessId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'paymentStatus',
+            'qrLocked',
+            'courierId',
+            'courierName',
+            'courierPhone',
+            'courierReconciled',
+            'deliveredAtTs',
+            'deliveredBy',
+            'satisfactionRating',
+            'notes',
+            'updatedAt'
+          ]);
         allow delete: if isValidId(businessId) && isValidId(orderId) && isBusinessMember(businessId);
       }
     }

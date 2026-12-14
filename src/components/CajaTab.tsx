@@ -137,6 +137,8 @@ interface CajaTabProps {
   onOpenRouteLoadout?: () => void;
   onGoToInventarios?: () => void;
   onGoToFiados?: () => void;
+  onGoToOrders?: () => void;
+  pendingOrdersCount?: number;
   onSaveArqueo?: (params: {
     declaredCashUsd: number;
     declaredCashBs: number;
@@ -230,6 +232,8 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   onOpenRouteLoadout,
   onGoToInventarios,
   onGoToFiados,
+  onGoToOrders,
+  pendingOrdersCount = 0,
   onSaveArqueo,
   onCommitInvoice,
   onPayFiado,
@@ -1946,6 +1950,18 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   <span>{activeRouteLoadout ? 'Ruta Activa / Liquidar' : 'Carga del Día / Ruta'}</span>
                 </button>
               )}
+              {onGoToOrders && (
+                <button
+                  type="button"
+                  onClick={onGoToOrders}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-900 text-xs font-semibold hover:bg-indigo-100 transition-colors shrink-0 whitespace-nowrap tap-feedback"
+                >
+                  <QrCode className="w-4 h-4 text-indigo-700" />
+                  <span>
+                    Pedidos QR{pendingOrdersCount > 0 ? ` (${pendingOrdersCount})` : ''}
+                  </span>
+                </button>
+              )}
               {onPayFiado && (
                 <button
                   type="button"
@@ -1992,34 +2008,6 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   <span className="hidden sm:inline">Seguridad</span>
                 </button>
               )}
-              {onAddCounterfeitBill && (
-                <button
-                  type="button"
-                  onClick={() => setShowCounterfeitModal(true)}
-                  title="Verificar seriales o reportar billetes sospechosos ($)"
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl border theme-btn-outline text-xs font-semibold transition-colors shrink-0 whitespace-nowrap tap-feedback"
-                >
-                  <Banknote className="w-4 h-4 text-amber-500" />
-                  <span>Billetes ($)</span>
-                  {counterfeitBills.length > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-500 font-mono-num text-[10px] font-bold">
-                      {counterfeitBills.length}
-                    </span>
-                  )}
-                </button>
-              )}
-              {onTriggerPanicAlert && (
-                <button
-                  type="button"
-                  onClick={() => setShowPanicModal(true)}
-                  title="Verificación de seguridad silenciosa"
-                  aria-label="Verificación de seguridad silenciosa"
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-2 rounded-xl border theme-btn-outline text-xs font-semibold transition-colors shrink-0 whitespace-nowrap tap-feedback"
-                >
-                  <ShieldAlert className="w-4 h-4 text-[var(--text-secondary)]" />
-                  <span className="hidden sm:inline">Seguridad</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setShowClosingModal(true)}
@@ -2030,21 +2018,6 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </button>
             </div>
           </div>
-
-          {lowChangeAlert && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/12 px-3.5 py-2 text-xs text-amber-500 flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>
-                  Alerta de sencillo bajo en gaveta: esperado {formatUsd(liveDrawerExpectation.expectedCashUsd)} y{' '}
-                  {formatNum(liveDrawerExpectation.expectedCashBs, 2)} Bs.
-                </span>
-              </span>
-              <span className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Prepara cambio o usa vuelto mixto ($ y Bs).
-              </span>
-            </div>
-          )}
 
           {lowChangeAlert && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/12 px-3.5 py-2 text-xs text-amber-500 flex flex-wrap items-center justify-between gap-2">
@@ -3411,53 +3384,6 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </div>
             )}
 
-            {/* Mobile Payment / Transfer Receipt Photo Attachment */}
-            {txType === 'income' && (
-              <div className="pt-1 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 flex-wrap">
-                {receiptPhotoData ? (
-                  <div className="flex items-center gap-2.5 w-full">
-                    <img
-                      src={receiptPhotoData}
-                      alt="Comprobante de pago adjunto"
-                      className="w-11 h-11 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-bold text-emerald-500">
-                        Foto de comprobante lista
-                      </p>
-                      <p className="text-[10px] text-[var(--text-secondary)] truncate">
-                        Se guardará junto a esta factura
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setReceiptPhotoData('')}
-                      aria-label="Quitar foto del comprobante"
-                      className="min-h-[34px] min-w-[34px] rounded-lg border theme-btn-outline inline-flex items-center justify-center text-red-500"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] hover:border-[var(--accent-primary)] cursor-pointer inline-flex items-center justify-center gap-2 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-                    <Camera className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                    <span>Adjuntar foto del comprobante (Pago Móvil / Transferencia)</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        void handleReceiptPhotoSelect(f, 'sale');
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            )}
-
             {/* Duplicate Reference Guard Warning */}
             {duplicateRefWarnings.length > 0 && (
               <div className="rounded-xl bg-amber-50 border border-amber-300 p-2.5 space-y-1 text-xs text-amber-900">
@@ -3766,16 +3692,6 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                           <p className="text-[11px] font-medium text-indigo-700 bg-indigo-50/70 border border-indigo-100 rounded-md px-2 py-0.5 inline-block">
                             {tx.paymentSummary}
                           </p>
-                        )}
-                        {tx.receiptPhotoData && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenTxInvoice(tx)}
-                            className="ml-1 inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 hover:bg-emerald-100 transition-colors"
-                          >
-                            <Camera className="w-3 h-3" />
-                            <span>Comprobante</span>
-                          </button>
                         )}
                         {tx.receiptPhotoData && (
                           <button
