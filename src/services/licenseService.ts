@@ -2,6 +2,7 @@ import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'fire
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   CreatorPaymentSettings,
+  DeveloperMessage,
   DeveloperMessageCategory,
   DeveloperMessageStatus,
   LicenseRecord,
@@ -19,6 +20,10 @@ export const APP_PROMO_PRICE_USD = 20;
 export const APP_PROMO_MAX_ACCOUNTS = 10;
 export const APP_PRICE_USD = APP_REGULAR_PRICE_USD;
 export const MAINTENANCE_PRICE_USD = 1;
+// BLOCK: DEV_SMART_ADMIN_ROLLOUT
+export const SMART_ADMIN_PRICE_USD = 5;
+export const SMART_ADMIN_REQUEST_TAG = 'SOLICITUD_IA_ADMIN_5USD';
+export const SMART_ADMIN_DEV_PREVIEW_KEY = 'mi_negocio_dev_smart_admin_preview_v1';
 export const TRIAL_DAYS = 7;
 const TRIAL_MS = TRIAL_DAYS * 86400 * 1000;
 
@@ -230,6 +235,8 @@ export interface LocalLicenseState {
   maxSeenAtMs: number;
   usedKeys?: string[];
   activatedAtMs?: number;
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  smartAdminEnabled?: boolean;
 }
 
 export function isCreatorEmail(email?: string | null): boolean {
@@ -347,14 +354,19 @@ function persistLocalLicenseMirror(state: LocalLicenseState): void {
   void writeLicenseToIdb(state);
 }
 
+// BLOCK: DEV_SMART_ADMIN_ROLLOUT
 export function generateOfflineActivationKey(
   deviceCode: string,
-  plan: 'full' | 'trial7'
+  plan: 'full' | 'trial7' | 'smart_admin'
 ): string {
   const cleanCode = deviceCode.trim().toUpperCase();
   if (plan === 'full') {
     const sig = hashSegment(`${SIGNING_SALT}:FULL:${cleanCode}`);
     return `FULL-${sig}`;
+  }
+  if (plan === 'smart_admin') {
+    const sig = hashSegment(`${SIGNING_SALT}:IA5:${cleanCode}`);
+    return `IA5-${sig}`;
   }
   const epochDay = Math.floor(Date.now() / 86400000)
     .toString(36)
@@ -367,7 +379,7 @@ export function generateOfflineActivationKey(
 export function verifyOfflineActivationKey(
   deviceCode: string,
   rawKey: string
-): { valid: boolean; plan?: 'full' | 'trial7'; expiresAtMs?: number } {
+): { valid: boolean; plan?: 'full' | 'trial7' | 'smart_admin'; expiresAtMs?: number } {
   const cleanCode = deviceCode.trim().toUpperCase();
   const key = rawKey.trim().toUpperCase();
   if (!cleanCode || !key) return { valid: false };
@@ -375,6 +387,11 @@ export function verifyOfflineActivationKey(
   const expectedFull = `FULL-${hashSegment(`${SIGNING_SALT}:FULL:${cleanCode}`)}`;
   if (key === expectedFull) {
     return { valid: true, plan: 'full' };
+  }
+
+  const expectedIa5 = `IA5-${hashSegment(`${SIGNING_SALT}:IA5:${cleanCode}`)}`;
+  if (key === expectedIa5) {
+    return { valid: true, plan: 'smart_admin' };
   }
 
   if (key.startsWith('TR7-')) {
@@ -420,6 +437,7 @@ export function getLocalLicenseState(): LocalLicenseState {
         maxSeenAtMs: maxSeen,
         usedKeys: normalizeUsedKeys(parsed.usedKeys),
         ...(typeof parsed.activatedAtMs === 'number' ? { activatedAtMs: parsed.activatedAtMs } : {}),
+        ...(parsed.smartAdminEnabled === true ? { smartAdminEnabled: true } : {}),
       };
       persistLocalLicenseMirror(updated);
       return updated;
@@ -511,6 +529,10 @@ export async function hydrateLocalLicenseFromBackup(): Promise<LocalLicenseState
     Number(idbParsed?.activatedAtMs) || 0
   );
 
+  const smartAdminEnabled = Boolean(
+    lsParsed?.smartAdminEnabled || idbParsed?.smartAdminEnabled
+  );
+
   const merged: LocalLicenseState = {
     deviceCode,
     status,
@@ -518,6 +540,7 @@ export async function hydrateLocalLicenseFromBackup(): Promise<LocalLicenseState
     maxSeenAtMs,
     usedKeys,
     ...(activatedAtMs > 0 ? { activatedAtMs } : {}),
+    ...(smartAdminEnabled ? { smartAdminEnabled: true } : {}),
   };
   persistLocalLicenseMirror(merged);
   return merged;
@@ -562,24 +585,41 @@ export function applyOfflineActivationKey(rawKey: string): {
       message: 'Este dispositivo ya cuenta con la licencia completa activa.',
     };
   }
+  // BLOCK: TOWER_AI_BRANDING
+  if (check.plan === 'smart_admin' && current.smartAdminEnabled) {
+    return {
+      ok: false,
+      message: 'TOWER AI ya está activo en este dispositivo.',
+    };
+  }
 
   const now = Date.now();
-  const next: LocalLicenseState = {
-    ...current,
-    status: check.plan === 'full' ? 'active' : 'trial',
-    trialEndsAtMs:
-      check.plan === 'trial7' && check.expiresAtMs ? check.expiresAtMs : current.trialEndsAtMs,
-    maxSeenAtMs: Math.max(now, current.maxSeenAtMs),
-    usedKeys: [...usedKeys, keyToken].slice(-60),
-    activatedAtMs: now,
-  };
+  const next: LocalLicenseState =
+    check.plan === 'smart_admin'
+      ? {
+          ...current,
+          maxSeenAtMs: Math.max(now, current.maxSeenAtMs),
+          usedKeys: [...usedKeys, keyToken].slice(-60),
+          smartAdminEnabled: true,
+        }
+      : {
+          ...current,
+          status: check.plan === 'full' ? 'active' : 'trial',
+          trialEndsAtMs:
+            check.plan === 'trial7' && check.expiresAtMs ? check.expiresAtMs : current.trialEndsAtMs,
+          maxSeenAtMs: Math.max(now, current.maxSeenAtMs),
+          usedKeys: [...usedKeys, keyToken].slice(-60),
+          activatedAtMs: now,
+        };
 
   persistLocalLicenseMirror(next);
 
   return {
     ok: true,
     message:
-      check.plan === 'full'
+      check.plan === 'smart_admin'
+        ? 'TOWER AI (Tu Administradora Inteligente) activado en este dispositivo.'
+        : check.plan === 'full'
         ? 'Licencia completa activada permanentemente.'
         : 'Período de prueba extendido por 7 días adicionales.',
     state: next,
@@ -630,6 +670,7 @@ export async function creatorUpdateLicense(
     status: LicenseStatus;
     trialEndsAtMs: number;
     maintenanceUntilMs?: number;
+    smartAdminEnabled?: boolean;
     notes: string;
   }
 ): Promise<void> {
@@ -644,10 +685,60 @@ export async function creatorUpdateLicense(
     if (typeof updates.maintenanceUntilMs === 'number') {
       payload.maintenanceUntilMs = updates.maintenanceUntilMs;
     }
+    if (typeof updates.smartAdminEnabled === 'boolean') {
+      payload.smartAdminEnabled = updates.smartAdminEnabled;
+    }
     await updateDoc(doc(db, 'licenses', licenseId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
+}
+
+// BLOCK: DEV_SMART_ADMIN_ROLLOUT
+export async function creatorSetSmartAdminEnabled(
+  licenseId: string,
+  enabled: boolean
+): Promise<void> {
+  const path = `licenses/${licenseId}`;
+  try {
+    await updateDoc(doc(db, 'licenses', licenseId), {
+      smartAdminEnabled: enabled,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export function loadDeveloperSmartAdminPreview(): boolean {
+  try {
+    return localStorage.getItem(SMART_ADMIN_DEV_PREVIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveDeveloperSmartAdminPreview(enabled: boolean): void {
+  try {
+    localStorage.setItem(SMART_ADMIN_DEV_PREVIEW_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+// BLOCK: TOWER_AI_BRANDING
+export function isSmartAdminActivationRequestMessage(msg: DeveloperMessage): boolean {
+  if (msg.fromCreator) return false;
+  const text = `${msg.message || ''}`.toLowerCase();
+  return (
+    text.includes(SMART_ADMIN_REQUEST_TAG.toLowerCase()) ||
+    text.includes('tower ai') ||
+    text.includes('asistente administradora') ||
+    text.includes('ia administradora') ||
+    text.includes('ia local') ||
+    /ia\s+por\s+\$?5/.test(text) ||
+    text.includes('smart admin')
+  );
 }
 
 export function getLicenseRemainingDays(trialEndsAtMs: number, referenceNowMs = Date.now()): number {

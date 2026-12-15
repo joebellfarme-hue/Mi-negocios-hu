@@ -49,15 +49,17 @@ service cloud.firestore {
         || (isSignedIn() && exists(/databases/$(database)/documents/businesses/$(businessId)/accessByUid/$(request.auth.uid)));
     }
 
+    // BLOCK: DEV_SMART_ADMIN_ROLLOUT
     function isValidLicense(data) {
       return data.keys().hasAll(['ownerId', 'email', 'businessName', 'status', 'trialEndsAtMs', 'deviceCode', 'notes', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'email', 'businessName', 'status', 'trialEndsAtMs', 'maintenanceUntilMs', 'deviceCode', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'businessName', 'status', 'trialEndsAtMs', 'maintenanceUntilMs', 'smartAdminEnabled', 'deviceCode', 'notes', 'createdAt', 'updatedAt'])
         && data.ownerId is string && isValidId(data.ownerId)
         && data.email is string && data.email.size() <= 120
         && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80
         && data.status in ['trial', 'active', 'suspended']
         && data.trialEndsAtMs is number && data.trialEndsAtMs > 0
         && (!('maintenanceUntilMs' in data) || (data.maintenanceUntilMs is number && data.maintenanceUntilMs >= 0))
+        && (!('smartAdminEnabled' in data) || data.smartAdminEnabled is bool)
         && data.deviceCode is string && data.deviceCode.size() >= 4 && data.deviceCode.size() <= 32
         && data.notes is string && data.notes.size() <= 300
         && data.createdAt is timestamp
@@ -182,9 +184,10 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // BLOCK: INVENTORY_BULK_CONFIG & // BLOCK: SMART_ADMIN_PROMO_ACTIONS
     function isValidInventoryItem(data, businessId) {
       return data.keys().hasAll(['ownerId', 'category', 'name', 'quantity', 'unit', 'salePrice', 'costPrice', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'category', 'name', 'barcode', 'quantity', 'unit', 'salePrice', 'wholesalePrice', 'costPrice', 'packName', 'unitsPerPack', 'packPrice', 'imageData', 'imageUrl', 'expirationDate', 'lotsData', 'qualityTier', 'createdAtTs', 'lastSoldTs', 'pinnedBestSeller', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'name', 'barcode', 'quantity', 'unit', 'salePrice', 'wholesalePrice', 'costPrice', 'packName', 'unitsPerPack', 'packPrice', 'bulkUnitName', 'unitsPerBulk', 'bulkCost', 'imageData', 'imageUrl', 'expirationDate', 'lotsData', 'qualityTier', 'createdAtTs', 'lastSoldTs', 'pinnedBestSeller', 'promoActive', 'originalSalePrice', 'restockPaused', 'restockPausedAtTs', 'updatedAt'])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == businessId
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
@@ -197,6 +200,9 @@ service cloud.firestore {
         && (!('packName' in data) || (data.packName is string && data.packName.size() <= 24))
         && (!('unitsPerPack' in data) || (data.unitsPerPack is number && data.unitsPerPack >= 0 && data.unitsPerPack <= 10000))
         && (!('packPrice' in data) || (data.packPrice is number && data.packPrice >= 0 && data.packPrice <= 100000000))
+        && (!('bulkUnitName' in data) || (data.bulkUnitName is string && data.bulkUnitName.size() <= 24))
+        && (!('unitsPerBulk' in data) || (data.unitsPerBulk is number && data.unitsPerBulk >= 0 && data.unitsPerBulk <= 10000))
+        && (!('bulkCost' in data) || (data.bulkCost is number && data.bulkCost >= 0 && data.bulkCost <= 100000000))
         && (!('imageData' in data) || (data.imageData is string && data.imageData.size() <= 140000))
         && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
         && (!('expirationDate' in data) || (data.expirationDate is string && data.expirationDate.size() <= 16))
@@ -205,6 +211,10 @@ service cloud.firestore {
         && (!('createdAtTs' in data) || (data.createdAtTs is number && data.createdAtTs >= 0))
         && (!('lastSoldTs' in data) || (data.lastSoldTs is number && data.lastSoldTs >= 0))
         && (!('pinnedBestSeller' in data) || data.pinnedBestSeller is bool)
+        && (!('promoActive' in data) || data.promoActive is bool)
+        && (!('originalSalePrice' in data) || (data.originalSalePrice is number && data.originalSalePrice >= 0 && data.originalSalePrice <= 100000000))
+        && (!('restockPaused' in data) || data.restockPaused is bool)
+        && (!('restockPausedAtTs' in data) || (data.restockPausedAtTs is number && data.restockPausedAtTs >= 0))
         && data.updatedAt is timestamp;
     }
 
@@ -470,6 +480,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // BLOCK: COMBO_LOGIC
+    function isValidMealCombo(data, businessId) {
+      return data.keys().hasAll(['ownerId', 'name', 'mealCategory', 'active', 'pricingMode', 'fixedPriceUsd', 'itemsData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'mealCategory', 'active', 'pricingMode', 'fixedPriceUsd', 'itemsData', 'notes', 'createdAtTs', 'updatedAtTs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == businessId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.mealCategory in ['desayuno', 'almuerzo', 'cena', 'personalizado']
+        && data.active is bool
+        && data.pricingMode in ['fixed', 'calculated']
+        && data.fixedPriceUsd is number && data.fixedPriceUsd >= 0 && data.fixedPriceUsd <= 100000000
+        && data.itemsData is string && data.itemsData.size() >= 2 && data.itemsData.size() <= 16000
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && (!('createdAtTs' in data) || (data.createdAtTs is number && data.createdAtTs >= 0))
+        && (!('updatedAtTs' in data) || (data.updatedAtTs is number && data.updatedAtTs >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /appSettings/{settingId} {
       allow get: if isValidId(settingId) && settingId == 'paymentMethods';
       allow list: if isCreator();
@@ -481,6 +509,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // BLOCK: DEV_SMART_ADMIN_ROLLOUT
     match /licenses/{licenseId} {
       allow get: if isValidId(licenseId) && (isOwner(licenseId) || isCreator() || isBusinessMember(licenseId));
       allow list: if isCreator();
@@ -496,6 +525,7 @@ service cloud.firestore {
             incoming().status == 'trial'
             && incoming().trialEndsAtMs <= request.time.toMillis() + 604860000
             && !('maintenanceUntilMs' in incoming())
+            && (!('smartAdminEnabled' in incoming()) || incoming().smartAdminEnabled == false)
           )
         );
       allow update: if isValidId(licenseId)
@@ -506,10 +536,7 @@ service cloud.firestore {
         && (
           (
             isCreator()
-            && (
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trialEndsAtMs', 'notes', 'updatedAt'])
-              || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trialEndsAtMs', 'maintenanceUntilMs', 'notes', 'updatedAt'])
-            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trialEndsAtMs', 'maintenanceUntilMs', 'smartAdminEnabled', 'notes', 'updatedAt'])
           )
           || (
             isOwner(licenseId)
@@ -956,6 +983,35 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['qtyReturned', 'status', 'notes', 'updatedAt']);
         allow delete: if isValidId(businessId) && isValidId(loanId) && isBusinessMember(businessId);
+      }
+
+      // BLOCK: COMBO_LOGIC
+      match /combos/{comboId} {
+        allow get: if isValidId(businessId) && isValidId(comboId) && isBusinessMember(businessId);
+        allow list: if isValidId(businessId) && isBusinessMember(businessId);
+        allow create: if isValidId(businessId) && isValidId(comboId)
+          && isBusinessMember(businessId)
+          && isValidMealCombo(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(comboId)
+          && isBusinessMember(businessId)
+          && isValidMealCombo(incoming(), businessId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'mealCategory',
+            'active',
+            'pricingMode',
+            'fixedPriceUsd',
+            'itemsData',
+            'notes',
+            'updatedAtTs',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(businessId) && isValidId(comboId) && isBusinessMember(businessId);
       }
     }
 

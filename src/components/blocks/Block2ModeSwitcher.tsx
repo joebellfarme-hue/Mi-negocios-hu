@@ -11,6 +11,7 @@ import React from 'react';
 import { Check, Store, Truck } from 'lucide-react';
 import { OperationalMode } from '../../types';
 
+// BLOCK: MODE_SWITCHER
 export const QuickModeToggle: React.FC<{
   opMode: OperationalMode;
   onChangeMode: (next: OperationalMode) => void;
@@ -18,7 +19,7 @@ export const QuickModeToggle: React.FC<{
 }> = ({ opMode, onChangeMode, disabled }) => {
   return (
     <div
-      className="inline-flex items-center gap-1 p-1 rounded-xl border theme-pill-group shrink-0"
+      className="max-w-full flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-xl border theme-pill-group shrink-0"
       role="group"
       aria-label="Modo de operación"
     >
@@ -26,23 +27,23 @@ export const QuickModeToggle: React.FC<{
         type="button"
         disabled={disabled}
         onClick={() => onChangeMode('store')}
-        className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
+        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
           opMode === 'store' ? 'theme-pill-active' : 'theme-pill'
         }`}
       >
         <Store className="w-3.5 h-3.5 shrink-0" />
-        <span>Local / Tienda</span>
+        <span>Local / Negocio / Abasto</span>
       </button>
       <button
         type="button"
         disabled={disabled}
         onClick={() => onChangeMode('street')}
-        className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
+        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
           opMode === 'street' ? 'theme-pill-active' : 'theme-pill'
         }`}
       >
         <Truck className="w-3.5 h-3.5 shrink-0" />
-        <span>Ambulante / Ruta</span>
+        <span>Ambulante / Ruta / Encuesta Comercial</span>
       </button>
     </div>
   );
@@ -87,7 +88,7 @@ export const ModeSwitcherPanel: React.FC<{
               >
                 <Store className="w-4 h-4" />
               </span>
-              Negocio Local / Tienda
+              Local / Negocio / Abasto
             </span>
             {opMode === 'store' && (
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)]">
@@ -120,7 +121,7 @@ export const ModeSwitcherPanel: React.FC<{
               >
                 <Truck className="w-4 h-4" />
               </span>
-              Vendedor Ambulante / Puesto / Ruta
+              Ambulante / Ruta / Encuesta Comercial
             </span>
             {opMode === 'street' && (
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)]">

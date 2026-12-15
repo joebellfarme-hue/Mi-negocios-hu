@@ -41,7 +41,12 @@ import {
   saveThemeId,
 } from './components/blocks/Block1ThemeAndHolidays';
 import { QuickModeToggle } from './components/blocks/Block2ModeSwitcher';
+// BLOCK: SMART_ADMIN_UI
+import { Block4CombosPanel } from './components/blocks/Block4CombosPanel';
 import { Block4RouteLoadoutModal } from './components/blocks/Block4RouteLoadout';
+import { BlockSmartAdminCard } from './components/blocks/BlockSmartAdminCard';
+// BLOCK: SMART_ADMIN_UPSELL_CARD
+import { BlockSmartAdminUpsellCard } from './components/blocks/BlockSmartAdminUpsellCard';
 import { CajaTab } from './components/CajaTab';
 import { CreatorPanelTab, CreatorSubView } from './components/CreatorPanelTab';
 import { FiadosTab } from './components/FiadosTab';
@@ -54,7 +59,7 @@ import { Modal } from './components/Modal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PublicStorefrontView } from './components/PublicStorefrontView';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
-import { SupportModal } from './components/SupportModal';
+import { SupportModal, SupportPrefillDraft } from './components/SupportModal';
 import {
   auth,
   db,
@@ -84,6 +89,7 @@ import {
   deleteCustomerRecord,
   deleteFiado,
   deleteInventoryItem,
+  deleteMealCombo,
   deleteRateLogsByIds,
   deleteReturnableLoan,
   deleteRouteLoadout,
@@ -108,6 +114,7 @@ import {
   resolveAudit,
   submitPublicStorefrontOrder,
   syncPublicStorefrontCatalog,
+  toggleMealComboActive,
   toggleTask,
   updateBusinessAppearance,
   updateBusinessBranding,
@@ -124,6 +131,7 @@ import {
   updateTransactionRating,
   upsertCustomerRecord,
   upsertInventoryItem,
+  upsertMealCombo,
 } from './services/businessDb';
 import {
   addFifoLot,
@@ -167,9 +175,14 @@ import {
   hydrateLocalLicenseFromBackup,
   isCreatorEmail,
   isLicenseBlocked,
+  isSmartAdminActivationRequestMessage,
+  loadDeveloperSmartAdminPreview,
   LocalLicenseState,
   refreshLocalLicenseClock,
+  saveDeveloperSmartAdminPreview,
   sendDeveloperMessage,
+  SMART_ADMIN_PRICE_USD,
+  SMART_ADMIN_REQUEST_TAG,
 } from './services/licenseService';
 import {
   applyLocalCartLines,
@@ -199,6 +212,10 @@ import {
   InventoryLot,
   InvoiceMetadata,
   LicenseRecord,
+  MealCombo,
+  MealComboCategory,
+  MealComboComponent,
+  MealComboPricingMode,
   MessageAttachmentPayload,
   OperationalMode,
   PayableKind,
@@ -214,6 +231,8 @@ import {
   RouteLoadoutItem,
   ShrinkageLog,
   ShrinkageReason,
+  SmartAdminComboPrefill,
+  SmartAdminHabitProfile,
   SoldAccountRecord,
   StaffAccessInvite,
   StaffMember,
@@ -246,6 +265,18 @@ import {
   truncate,
   unitDecimalPlaces,
 } from './utils/format';
+// BLOCK: SMART_ADMIN_ENGINE & // BLOCK: TOWER_AI_HABIT_ADAPTATION
+import {
+  appendSmartAdminHabitEvent,
+  dismissSmartAdminInsightInProfile,
+  EMPTY_SMART_ADMIN_REPORT,
+  generateSmartAdminReport,
+  hydrateSmartAdminHabitsFromIdb,
+  loadSmartAdminHabits,
+  resetDismissedSmartAdminInsights,
+  resetSmartAdminHabitsInProfile,
+  saveSmartAdminHabits,
+} from './utils/smartAdminEngine';
 
 type PendingDeleteAction =
   | { kind: 'tx'; item: Transaction }
@@ -372,6 +403,7 @@ export default function App() {
   const [cloudCounterfeitBills, setCloudCounterfeitBills] = useState<CounterfeitBillRecord[]>([]);
   const [cloudReturnables, setCloudReturnables] = useState<ReturnableLoan[]>([]);
   const [cloudOrders, setCloudOrders] = useState<StorefrontOrder[]>([]);
+  const [cloudCombos, setCloudCombos] = useState<MealCombo[]>([]);
 
   // Public self-service storefront route (?tienda=<uid|local>) & in-app preview
   const [publicTiendaId, setPublicTiendaId] = useState<string | null>(() => {
@@ -422,6 +454,7 @@ export default function App() {
     counterfeitBills: [],
     returnables: [],
     orders: [],
+    combos: [],
   });
   const [localLoaded, setLocalLoaded] = useState(false);
   const localRef = useRef(localSnapshot);
@@ -436,6 +469,18 @@ export default function App() {
     }
   });
   const [routeModalOpen, setRouteModalOpen] = useState(false);
+  // BLOCK: SMART_ADMIN_UI
+  const [smartComboModalState, setSmartComboModalState] = useState<{
+    open: boolean;
+    prefill: SmartAdminComboPrefill | null;
+  }>({ open: false, prefill: null });
+  const [smartAdminHabits, setSmartAdminHabits] = useState<SmartAdminHabitProfile>(() =>
+    loadSmartAdminHabits('default')
+  );
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  const [creatorSmartAdminPreview, setCreatorSmartAdminPreview] = useState<boolean>(() =>
+    loadDeveloperSmartAdminPreview()
+  );
   const [localThemePref, setLocalThemePref] = useState<AppThemeId>(() => getSavedThemeId());
   const [holidayAuto, setHolidayAuto] = useState<boolean>(() => getSavedHolidayAuto());
   const [holidayPreview, setHolidayPreview] = useState<HolidayId>(() => getSavedHolidayPreview());
@@ -456,6 +501,8 @@ export default function App() {
   const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [supportInitialTab, setSupportInitialTab] = useState<'message' | 'referral'>('message');
+  // BLOCK: SMART_ADMIN_UPSELL_CARD
+  const [supportPrefillDraft, setSupportPrefillDraft] = useState<SupportPrefillDraft | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [appUpdateStatus, setAppUpdateStatus] = useState<AppUpdateStatus>(() =>
     getAppUpdateStatus()
@@ -694,6 +741,7 @@ export default function App() {
         setCloudCounterfeitBills([]);
         setCloudReturnables([]);
         setCloudOrders([]);
+        setCloudCombos([]);
         setCloudLicense(null);
         setAllLicenses([]);
         setSoldAccounts([]);
@@ -734,6 +782,7 @@ export default function App() {
             trialEndsAtMs: Number(d.trialEndsAtMs) || 0,
             maintenanceUntilMs:
               typeof d.maintenanceUntilMs === 'number' ? d.maintenanceUntilMs : undefined,
+            smartAdminEnabled: Boolean(d.smartAdminEnabled),
             deviceCode: d.deviceCode || '',
             notes: d.notes || '',
           });
@@ -796,6 +845,7 @@ export default function App() {
               trialEndsAtMs: Number(d.trialEndsAtMs) || 0,
               maintenanceUntilMs:
                 typeof d.maintenanceUntilMs === 'number' ? d.maintenanceUntilMs : undefined,
+              smartAdminEnabled: Boolean(d.smartAdminEnabled),
               deviceCode: d.deviceCode || '',
               notes: d.notes || '',
             };
@@ -988,6 +1038,16 @@ export default function App() {
             ...(typeof d.packPrice === 'number' && d.packPrice > 0
               ? { packPrice: d.packPrice }
               : {}),
+            // BLOCK: INVENTORY_BULK_CONFIG
+            ...(typeof d.bulkUnitName === 'string' && d.bulkUnitName
+              ? { bulkUnitName: d.bulkUnitName }
+              : {}),
+            ...(typeof d.unitsPerBulk === 'number' && d.unitsPerBulk > 1
+              ? { unitsPerBulk: d.unitsPerBulk }
+              : {}),
+            ...(typeof d.bulkCost === 'number' && d.bulkCost > 0
+              ? { bulkCost: d.bulkCost }
+              : {}),
             ...(typeof d.imageData === 'string' && d.imageData ? { imageData: d.imageData } : {}),
             ...(typeof d.imageUrl === 'string' && d.imageUrl ? { imageUrl: d.imageUrl } : {}),
             ...(typeof d.expirationDate === 'string' && d.expirationDate
@@ -1002,6 +1062,15 @@ export default function App() {
               ? { createdAtTs: d.createdAtTs }
               : {}),
             ...(d.pinnedBestSeller ? { pinnedBestSeller: true } : {}),
+            // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+            ...(d.promoActive ? { promoActive: true } : {}),
+            ...(typeof d.originalSalePrice === 'number' && d.originalSalePrice > 0
+              ? { originalSalePrice: d.originalSalePrice }
+              : {}),
+            ...(d.restockPaused ? { restockPaused: true } : {}),
+            ...(typeof d.restockPausedAtTs === 'number' && d.restockPausedAtTs > 0
+              ? { restockPausedAtTs: d.restockPausedAtTs }
+              : {}),
           };
         });
         setCloudInventory(sortInventoryByCategoryAndName(rows));
@@ -1445,6 +1514,47 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, `publicStorefronts/${bizUid}/orders`)
     );
 
+    // BLOCK: COMBO_LOGIC
+    const unsubCombos = onSnapshot(
+      query(collection(db, `businesses/${bizUid}/combos`), limit(200)),
+      (snap) => {
+        const rows: MealCombo[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data();
+          let components: MealComboComponent[] = [];
+          if (typeof d.itemsData === 'string' && d.itemsData.trim()) {
+            try {
+              const parsed = JSON.parse(d.itemsData);
+              if (Array.isArray(parsed)) components = parsed as MealComboComponent[];
+            } catch {
+              components = [];
+            }
+          }
+          const cat: MealComboCategory =
+            d.mealCategory === 'almuerzo' ||
+            d.mealCategory === 'cena' ||
+            d.mealCategory === 'personalizado'
+              ? d.mealCategory
+              : 'desayuno';
+          return {
+            id: docSnap.id,
+            ownerId: d.ownerId || bizUid,
+            name: String(d.name || 'Combo'),
+            mealCategory: cat,
+            active: d.active !== false,
+            pricingMode: d.pricingMode === 'calculated' ? 'calculated' : 'fixed',
+            fixedPriceUsd: parseNum(d.fixedPriceUsd),
+            components,
+            ...(typeof d.notes === 'string' && d.notes ? { notes: d.notes } : {}),
+            ...(typeof d.createdAtTs === 'number' ? { createdAtTs: d.createdAtTs } : {}),
+            ...(typeof d.updatedAtTs === 'number' ? { updatedAtTs: d.updatedAtTs } : {}),
+          };
+        });
+        rows.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        setCloudCombos(rows);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, `businesses/${bizUid}/combos`)
+    );
+
     return () => {
       unsubBiz();
       unsubStaff();
@@ -1462,6 +1572,7 @@ export default function App() {
       unsubCounterfeitBills();
       unsubReturnables();
       unsubOrders();
+      unsubCombos();
     };
   }, [mode, authReady, firebaseUser, readyUid, activeBusinessUid]);
 
@@ -1501,6 +1612,7 @@ export default function App() {
     : localSnapshot.counterfeitBills || [];
   const liveReturnables = isCloud ? cloudReturnables : localSnapshot.returnables || [];
   const liveOrders = isCloud ? cloudOrders : localSnapshot.orders || [];
+  const liveCombos = isCloud ? cloudCombos : localSnapshot.combos || [];
 
   const isSandbox = trainingMode && Boolean(sandboxData);
   const business = isSandbox ? sandboxData!.business : liveBusiness;
@@ -1520,6 +1632,7 @@ export default function App() {
     : liveCounterfeitBills;
   const returnables = isSandbox ? sandboxData!.returnables || [] : liveReturnables;
   const orders = isSandbox ? sandboxData!.orders || [] : liveOrders;
+  const combos = isSandbox ? sandboxData!.combos || [] : liveCombos;
 
   const commitLocalOrSandbox = async (
     updater: (prev: LocalStoreSnapshot) => LocalStoreSnapshot
@@ -1558,6 +1671,7 @@ export default function App() {
           counterfeitBills: liveCounterfeitBills,
           returnables: liveReturnables,
           orders: liveOrders,
+          combos: liveCombos,
         })
       );
       setSandboxData(cloned);
@@ -1727,6 +1841,139 @@ export default function App() {
       null
     );
   }, [drawerSessions, currentStaff]);
+
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  const isSmartAdminUnlocked = isCreatorUser
+    ? creatorSmartAdminPreview || Boolean(cloudLicense?.smartAdminEnabled)
+    : isCloud
+    ? Boolean(cloudLicense?.smartAdminEnabled)
+    : Boolean(localLicense.smartAdminEnabled);
+
+  const handleToggleCreatorSmartAdminPreview = useCallback((enabled: boolean) => {
+    setCreatorSmartAdminPreview(enabled);
+    saveDeveloperSmartAdminPreview(enabled);
+  }, []);
+
+  const hasPendingSmartAdminRequest = useMemo(
+    () =>
+      !isSmartAdminUnlocked &&
+      myDeveloperMessages.some(
+        (m) => isSmartAdminActivationRequestMessage(m) && m.status !== 'resolved'
+      ),
+    [isSmartAdminUnlocked, myDeveloperMessages]
+  );
+
+  // BLOCK: SMART_ADMIN_ENGINE & // BLOCK: TOWER_AI_HABIT_ADAPTATION
+  const smartAdminScopeKey = isCloud ? activeOwnerUid : 'local_device';
+
+  useEffect(() => {
+    const localProfile = loadSmartAdminHabits(smartAdminScopeKey);
+    setSmartAdminHabits(localProfile);
+    let cancelled = false;
+    if (localProfile.events.length === 0) {
+      void hydrateSmartAdminHabitsFromIdb(smartAdminScopeKey).then((idbProfile) => {
+        if (!cancelled && idbProfile && idbProfile.events.length > 0) {
+          setSmartAdminHabits(idbProfile);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [smartAdminScopeKey]);
+
+  const trackSmartAdminHabit = useCallback(
+    (kind: 'mode' | 'tab' | 'action', key: string) => {
+      if (!isSmartAdminUnlocked) return;
+      setSmartAdminHabits((prev) => {
+        const next = appendSmartAdminHabitEvent(prev, { kind, key });
+        saveSmartAdminHabits(smartAdminScopeKey, next);
+        return next;
+      });
+    },
+    [isSmartAdminUnlocked, smartAdminScopeKey]
+  );
+
+  const handleSelectTab = useCallback(
+    (nextTab: ActiveTab) => {
+      setActiveTab(nextTab);
+      trackSmartAdminHabit('tab', nextTab);
+    },
+    [trackSmartAdminHabit]
+  );
+
+  const handleToggleSmartAdminCollapsed = useCallback(() => {
+    setSmartAdminHabits((prev) => {
+      const next = { ...prev, assistantCollapsed: !prev.assistantCollapsed };
+      saveSmartAdminHabits(smartAdminScopeKey, next);
+      return next;
+    });
+  }, [smartAdminScopeKey]);
+
+  const handleChangeSmartAdminSlowDays = useCallback(
+    (days: number) => {
+      setSmartAdminHabits((prev) => {
+        const next = { ...prev, slowWindowDays: days };
+        saveSmartAdminHabits(smartAdminScopeKey, next);
+        return next;
+      });
+    },
+    [smartAdminScopeKey]
+  );
+
+  const handleDismissSmartAdminInsight = useCallback(
+    (insightId: string) => {
+      setSmartAdminHabits((prev) => {
+        const next = dismissSmartAdminInsightInProfile(prev, insightId);
+        saveSmartAdminHabits(smartAdminScopeKey, next);
+        return next;
+      });
+    },
+    [smartAdminScopeKey]
+  );
+
+  const handleResetSmartAdminDismissed = useCallback(() => {
+    setSmartAdminHabits((prev) => {
+      const next = resetDismissedSmartAdminInsights(prev);
+      saveSmartAdminHabits(smartAdminScopeKey, next);
+      return next;
+    });
+  }, [smartAdminScopeKey]);
+
+  const handleResetSmartAdminHabits = useCallback(() => {
+    setSmartAdminHabits((prev) => {
+      const next = resetSmartAdminHabitsInProfile(prev);
+      saveSmartAdminHabits(smartAdminScopeKey, next);
+      return next;
+    });
+    pushToast('info', 'Hábitos y rutinas de TOWER AI reiniciados.');
+  }, [smartAdminScopeKey, pushToast]);
+
+  const smartAdminReport = useMemo(() => {
+    if (!isSmartAdminUnlocked) {
+      return EMPTY_SMART_ADMIN_REPORT;
+    }
+    return generateSmartAdminReport({
+      transactions,
+      inventory,
+      combos,
+      activeDrawerSession,
+      latestDrawerSession,
+      rate: activeRate,
+      currentOpMode: opMode,
+      habitProfile: smartAdminHabits,
+    });
+  }, [
+    isSmartAdminUnlocked,
+    transactions,
+    inventory,
+    combos,
+    activeDrawerSession,
+    latestDrawerSession,
+    activeRate,
+    opMode,
+    smartAdminHabits,
+  ]);
 
   const customCategories = parseCustomCategories(business?.customCategoriesData);
   const unreadCreatorMessages = allDeveloperMessages.filter(
@@ -2506,7 +2753,10 @@ export default function App() {
     }
   };
 
+  // BLOCK: MODE_SWITCHER
   const handleChangeOpMode = async (nextMode: OperationalMode) => {
+    // BLOCK: SMART_ADMIN_ENGINE
+    trackSmartAdminHabit('mode', nextMode);
     if (isSandbox) {
       await commitLocalOrSandbox((prev) => ({
         ...prev,
@@ -2515,8 +2765,8 @@ export default function App() {
       pushToast(
         'info',
         nextMode === 'street'
-          ? 'Modo Ambulante / Ruta activado (simulación)'
-          : 'Modo Local / Tienda activado (simulación)'
+          ? 'Modo Ambulante / Ruta / Encuesta Comercial activado (simulación)'
+          : 'Modo Local / Negocio / Abasto activado (simulación)'
       );
       return;
     }
@@ -2540,12 +2790,98 @@ export default function App() {
       pushToast(
         'info',
         nextMode === 'street'
-          ? 'Modo Ambulante / Ruta activado'
-          : 'Modo Local / Tienda activado'
+          ? 'Modo Ambulante / Ruta / Encuesta Comercial activado'
+          : 'Modo Local / Negocio / Abasto activado'
       );
     } catch (err) {
       console.error(err);
       pushToast('warning', 'Modo aplicado en este dispositivo');
+    }
+  };
+
+  // BLOCK: COMBO_LOGIC
+  const handleSaveCombo = async (params: {
+    editId?: string;
+    name: string;
+    mealCategory: MealComboCategory;
+    active: boolean;
+    pricingMode: MealComboPricingMode;
+    fixedPriceUsd: number;
+    components: MealComboComponent[];
+    notes?: string;
+  }) => {
+    try {
+      if (!isSandbox && isCloud && firebaseUser) {
+        await upsertMealCombo({ uid: activeOwnerUid, ...params });
+      } else {
+        const nowTs = Date.now();
+        const comboId = params.editId || makeDocId('cmb');
+        const nextCombo: MealCombo = {
+          id: comboId,
+          ownerId: 'local_device',
+          name: truncate(params.name.trim() || 'Combo', 80),
+          mealCategory: params.mealCategory,
+          active: Boolean(params.active),
+          pricingMode: params.pricingMode,
+          fixedPriceUsd: Math.max(0, +Number(params.fixedPriceUsd || 0).toFixed(2)),
+          components: params.components,
+          ...(params.notes ? { notes: truncate(params.notes.trim(), 240) } : {}),
+          createdAtTs: nowTs,
+          updatedAtTs: nowTs,
+        };
+        await commitLocalOrSandbox((prev) => {
+          const cur = prev.combos || [];
+          const exists = cur.some((c) => c.id === comboId);
+          return {
+            ...prev,
+            combos: exists
+              ? cur.map((c) => (c.id === comboId ? { ...c, ...nextCombo, createdAtTs: c.createdAtTs || nowTs } : c))
+              : [nextCombo, ...cur],
+          };
+        });
+      }
+      pushToast('success', params.editId ? `Combo actualizado: ${params.name}` : `Combo creado: ${params.name}`);
+    } catch (err) {
+      console.error(err);
+      pushToast('error', 'No se pudo guardar el combo');
+      throw err;
+    }
+  };
+
+  const handleToggleComboActive = async (combo: MealCombo) => {
+    const nextActive = !combo.active;
+    try {
+      if (!isSandbox && isCloud && firebaseUser) {
+        await toggleMealComboActive(activeOwnerUid, combo.id, nextActive);
+      } else {
+        await commitLocalOrSandbox((prev) => ({
+          ...prev,
+          combos: (prev.combos || []).map((c) =>
+            c.id === combo.id ? { ...c, active: nextActive, updatedAtTs: Date.now() } : c
+          ),
+        }));
+      }
+      pushToast('info', nextActive ? `Combo "${combo.name}" activado` : `Combo "${combo.name}" pausado`);
+    } catch (err) {
+      console.error(err);
+      pushToast('error', 'No se pudo cambiar el estado del combo');
+    }
+  };
+
+  const handleDeleteCombo = async (combo: MealCombo) => {
+    try {
+      if (!isSandbox && isCloud && firebaseUser) {
+        await deleteMealCombo(activeOwnerUid, combo.id);
+      } else {
+        await commitLocalOrSandbox((prev) => ({
+          ...prev,
+          combos: (prev.combos || []).filter((c) => c.id !== combo.id),
+        }));
+      }
+      pushToast('success', `Combo "${combo.name}" eliminado`);
+    } catch (err) {
+      console.error(err);
+      pushToast('error', 'No se pudo eliminar el combo');
     }
   };
 
@@ -2858,12 +3194,21 @@ export default function App() {
   const handleUpdateItemDetails = async (
     item: InventoryItem,
     patch: {
+      salePrice?: number;
       imageData?: string;
       imageUrl?: string;
       wholesalePrice?: number;
+      bulkUnitName?: string;
+      unitsPerBulk?: number;
+      bulkCost?: number;
       expirationDate?: string;
       qualityTier?: QualityTier;
       pinnedBestSeller?: boolean;
+      // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+      promoActive?: boolean;
+      originalSalePrice?: number;
+      restockPaused?: boolean;
+      restockPausedAtTs?: number;
     }
   ) => {
     try {
@@ -2875,6 +3220,9 @@ export default function App() {
           inventory: prev.inventory.map((x) => {
             if (x.id !== item.id) return x;
             const next = { ...x };
+            if (patch.salePrice !== undefined && patch.salePrice > 0) {
+              next.salePrice = +patch.salePrice.toFixed(4);
+            }
             if (patch.imageData !== undefined) {
               if (patch.imageData) next.imageData = patch.imageData.slice(0, 139500);
               else delete next.imageData;
@@ -2886,6 +3234,19 @@ export default function App() {
             if (patch.wholesalePrice !== undefined) {
               if (patch.wholesalePrice > 0) next.wholesalePrice = +patch.wholesalePrice.toFixed(4);
               else delete next.wholesalePrice;
+            }
+            // BLOCK: INVENTORY_BULK_CONFIG
+            if (patch.bulkUnitName !== undefined) {
+              if (patch.bulkUnitName.trim()) next.bulkUnitName = truncate(patch.bulkUnitName.trim(), 24);
+              else delete next.bulkUnitName;
+            }
+            if (patch.unitsPerBulk !== undefined) {
+              if (patch.unitsPerBulk > 1) next.unitsPerBulk = Math.min(10000, +patch.unitsPerBulk.toFixed(2));
+              else delete next.unitsPerBulk;
+            }
+            if (patch.bulkCost !== undefined) {
+              if (patch.bulkCost > 0) next.bulkCost = +patch.bulkCost.toFixed(4);
+              else delete next.bulkCost;
             }
             if (patch.expirationDate !== undefined) {
               if (patch.expirationDate.trim()) next.expirationDate = truncate(patch.expirationDate.trim(), 16);
@@ -2899,6 +3260,29 @@ export default function App() {
             if (patch.pinnedBestSeller !== undefined) {
               if (patch.pinnedBestSeller) next.pinnedBestSeller = true;
               else delete next.pinnedBestSeller;
+            }
+            // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+            if (patch.promoActive !== undefined) {
+              if (patch.promoActive) next.promoActive = true;
+              else {
+                delete next.promoActive;
+                delete next.originalSalePrice;
+              }
+            }
+            if (patch.originalSalePrice !== undefined) {
+              if (patch.originalSalePrice > 0) next.originalSalePrice = +patch.originalSalePrice.toFixed(4);
+              else delete next.originalSalePrice;
+            }
+            if (patch.restockPaused !== undefined) {
+              if (patch.restockPaused) next.restockPaused = true;
+              else {
+                delete next.restockPaused;
+                delete next.restockPausedAtTs;
+              }
+            }
+            if (patch.restockPausedAtTs !== undefined) {
+              if (patch.restockPausedAtTs > 0) next.restockPausedAtTs = Math.round(patch.restockPausedAtTs);
+              else delete next.restockPausedAtTs;
             }
             return next;
           }),
@@ -4157,7 +4541,7 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
             <button
               type="button"
-              onClick={() => setActiveTab('caja')}
+              onClick={() => handleSelectTab('caja')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 activeTab === 'caja'
                   ? 'border-[var(--accent-primary)] text-[var(--accent-text)] font-semibold'
@@ -4168,7 +4552,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('inv')}
+              onClick={() => handleSelectTab('inv')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 activeTab === 'inv'
                   ? 'border-[var(--accent-primary)] text-[var(--accent-text)] font-semibold'
@@ -4179,7 +4563,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('fia')}
+              onClick={() => handleSelectTab('fia')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 activeTab === 'fia'
                   ? 'border-[var(--accent-primary)] text-[var(--accent-text)] font-semibold'
@@ -4191,7 +4575,7 @@ export default function App() {
             {currentStaff.role === 'admin' && (
               <button
                 type="button"
-                onClick={() => setActiveTab('set')}
+                onClick={() => handleSelectTab('set')}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   activeTab === 'set'
                     ? 'border-[var(--accent-primary)] text-[var(--accent-text)] font-semibold'
@@ -4204,7 +4588,7 @@ export default function App() {
             {showCreatorTab && (
               <button
                 type="button"
-                onClick={() => setActiveTab('creator')}
+                onClick={() => handleSelectTab('creator')}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
                   activeTab === 'creator'
                     ? 'border-[var(--accent-primary)] text-[var(--accent-text)] font-semibold'
@@ -4313,18 +4697,21 @@ export default function App() {
                   className="sm:hidden fixed inset-0 z-40"
                   onClick={() => setMobileMenuOpen(false)}
                 />
-                <div className="sm:hidden absolute right-0 top-12 z-50 w-56 theme-modal border rounded-xl shadow-lg p-1.5 space-y-1">
+                {/* // BLOCK: MODE_SWITCHER */}
+                <div className="sm:hidden absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-1.5rem)] theme-modal border rounded-xl shadow-lg p-1.5 space-y-1">
                   <button
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
                       void handleChangeOpMode(opMode === 'street' ? 'store' : 'street');
                     }}
-                    className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-2.5 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+                    className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-2.5 text-left text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                   >
-                    <Truck className="w-4 h-4" />
-                    <span>
-                      {opMode === 'street' ? 'Cambiar a Local / Tienda' : 'Cambiar a Ruta / Ambulante'}
+                    <Truck className="w-4 h-4 shrink-0" />
+                    <span className="leading-snug">
+                      {opMode === 'street'
+                        ? 'Cambiar a Local / Negocio / Abasto'
+                        : 'Cambiar a Ambulante / Ruta / Encuesta Comercial'}
                     </span>
                   </button>
                   <button
@@ -4519,6 +4906,95 @@ export default function App() {
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 py-3">
         <PWAInstallBanner />
+        {/* // BLOCK: SMART_ADMIN_UI & // BLOCK: SMART_ADMIN_UPSELL_CARD & // BLOCK: TOWER_AI_BRANDING */}
+        {(activeTab === 'caja' || activeTab === 'inv') &&
+          (isSmartAdminUnlocked ? (
+            <BlockSmartAdminCard
+              businessName={business?.name || 'Mi Negocio Móvil'}
+              rate={activeRate}
+              isAdmin={currentStaff.role === 'admin'}
+              privacyMode={privacyMode}
+              collapsed={smartAdminHabits.assistantCollapsed}
+              slowWindowDays={smartAdminHabits.slowWindowDays}
+              hasDismissedInsights={Object.keys(smartAdminHabits.dismissedIds).length > 0}
+              hasHabitEvents={smartAdminHabits.events.length > 0}
+              report={smartAdminReport}
+              inventory={inventory}
+              onToggleCollapsed={handleToggleSmartAdminCollapsed}
+              onChangeSlowWindowDays={handleChangeSmartAdminSlowDays}
+              onDismissInsight={handleDismissSmartAdminInsight}
+              onResetDismissed={handleResetSmartAdminDismissed}
+              onResetHabits={handleResetSmartAdminHabits}
+              onCreateComboFromSuggestion={(prefill) => {
+                if (currentStaff.role !== 'admin') {
+                  pushToast('warning', 'Solo un administrador puede crear o editar combos.');
+                  return;
+                }
+                trackSmartAdminHabit('action', 'combos');
+                setSmartComboModalState({ open: true, prefill });
+              }}
+              onSwitchMode={(nextMode) => void handleChangeOpMode(nextMode)}
+              onGoToTab={handleSelectTab}
+              onGoToInventarios={() => handleSelectTab('inv')}
+              onOpenCombos={() => {
+                if (currentStaff.role !== 'admin') {
+                  pushToast('warning', 'Solo un administrador puede crear o editar combos.');
+                  return;
+                }
+                trackSmartAdminHabit('action', 'combos');
+                setSmartComboModalState({ open: true, prefill: null });
+              }}
+              onOpenRouteLoadout={() => {
+                trackSmartAdminHabit('action', 'route_loadout');
+                setRouteModalOpen(true);
+              }}
+              onTrackAction={(actionKey) => trackSmartAdminHabit('action', actionKey)}
+              onApplyPromoDiscount={async (item, newSalePriceUsd, promoMeta) => {
+                await handleUpdateItemDetails(item, {
+                  salePrice: newSalePriceUsd,
+                  promoActive: promoMeta?.promoActive ?? true,
+                  originalSalePrice:
+                    promoMeta?.promoActive === false
+                      ? 0
+                      : promoMeta?.originalSalePrice ?? item.originalSalePrice ?? item.salePrice,
+                });
+              }}
+              onTogglePauseRestock={async (item, paused) => {
+                await handleUpdateItemDetails(item, {
+                  restockPaused: paused,
+                  restockPausedAtTs: paused ? Date.now() : 0,
+                });
+              }}
+              onToast={pushToast}
+            />
+          ) : (
+            <BlockSmartAdminUpsellCard
+              businessName={business?.name || 'Mi Negocio Móvil'}
+              deviceCode={effectiveLicense?.deviceCode || getOrCreateDeviceCode()}
+              isLocalMode={!isCloud}
+              isAdmin={currentStaff.role === 'admin'}
+              collapsed={smartAdminHabits.assistantCollapsed}
+              hasPendingRequest={hasPendingSmartAdminRequest}
+              onToggleCollapsed={handleToggleSmartAdminCollapsed}
+              onRequestViaMessages={() => {
+                const devCode = effectiveLicense?.deviceCode || getOrCreateDeviceCode();
+                const bizName = business?.name || 'Mi Negocio Móvil';
+                const userIdent = firebaseUser?.email
+                  ? `${currentStaff.name} (${firebaseUser.email})`
+                  : currentStaff.name;
+                setSupportPrefillDraft({
+                  nonce: Date.now(),
+                  category: 'activacion',
+                  showPayments: true,
+                  message: `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TOWER AI (Tu Administradora Inteligente) por $${SMART_ADMIN_PRICE_USD} USD.\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `,
+                });
+                setSupportInitialTab('message');
+                setSupportModalOpen(true);
+              }}
+              onLocalSmartAdminActivated={(nextState) => setLocalLicense(nextState)}
+              onToast={pushToast}
+            />
+          ))}
         {activeTab === 'caja' && (
           <CajaTab
             uid={activeOwnerUid}
@@ -4535,6 +5011,10 @@ export default function App() {
             staffList={staffList}
             rate={activeRate}
             inventory={inventory}
+            combos={combos}
+            comboPerformanceById={
+              isSmartAdminUnlocked ? smartAdminReport.comboPerformanceById : undefined
+            }
             transactions={transactions}
             fiados={fiados}
             customers={customers}
@@ -4545,9 +5025,12 @@ export default function App() {
             pendingPayablesCount={pendingPayablesCount}
             counterfeitBills={counterfeitBills}
             privacyMode={privacyMode}
-            onOpenRouteLoadout={() => setRouteModalOpen(true)}
-            onGoToInventarios={() => setActiveTab('inv')}
-            onGoToFiados={() => setActiveTab('fia')}
+            onOpenRouteLoadout={() => {
+              trackSmartAdminHabit('action', 'route_loadout');
+              setRouteModalOpen(true);
+            }}
+            onGoToInventarios={() => handleSelectTab('inv')}
+            onGoToFiados={() => handleSelectTab('fia')}
             onSaveArqueo={handleSaveArqueo}
             onPayFiado={handlePayFiadoFromCaja}
             onAddCounterfeitBill={async ({ denomination, serial, notes }) => {
@@ -4736,7 +5219,11 @@ export default function App() {
                 }
               } catch (err) {
                 console.error(err);
-                pushToast('error', 'No se pudo registrar el movimiento en Caja');
+                const msg =
+                  err instanceof Error && err.message.startsWith('Stock insuficiente')
+                    ? err.message
+                    : 'No se pudo registrar el movimiento en Caja';
+                pushToast('error', msg);
                 throw err;
               }
             }}
@@ -4829,6 +5316,7 @@ export default function App() {
             mascotCelebrationData={business?.mascotCelebrationData}
             rate={activeRate}
             inventory={inventory}
+            combos={combos}
             transactions={transactions}
             returnables={returnables}
             shrinkageLogs={shrinkageLogs}
@@ -4836,6 +5324,9 @@ export default function App() {
             activeRouteLoadout={activeRouteLoadout}
             privacyMode={privacyMode}
             onOpenRouteLoadout={() => setRouteModalOpen(true)}
+            onSaveCombo={handleSaveCombo}
+            onToggleComboActive={handleToggleComboActive}
+            onDeleteCombo={handleDeleteCombo}
             onSaveCustomCategories={async (next) => {
               const encoded = encodeCustomCategories(next);
               try {
@@ -4869,6 +5360,10 @@ export default function App() {
               packName?: string;
               unitsPerPack?: number;
               packPrice?: number;
+              // BLOCK: INVENTORY_BULK_CONFIG
+              bulkUnitName?: string;
+              unitsPerBulk?: number;
+              bulkCost?: number;
               imageData?: string;
               imageUrl?: string;
               expirationDate?: string;
@@ -4922,6 +5417,15 @@ export default function App() {
                       : undefined;
                   const cleanPackPrice =
                     params.packPrice !== undefined ? Math.max(0, +params.packPrice.toFixed(4)) : undefined;
+                  // BLOCK: INVENTORY_BULK_CONFIG
+                  const cleanBulkUnitName =
+                    params.bulkUnitName !== undefined ? truncate(params.bulkUnitName.trim(), 24) : undefined;
+                  const cleanUnitsPerBulk =
+                    params.unitsPerBulk !== undefined
+                      ? Math.max(0, Math.min(10000, +params.unitsPerBulk.toFixed(2)))
+                      : undefined;
+                  const cleanBulkCost =
+                    params.bulkCost !== undefined ? Math.max(0, +params.bulkCost.toFixed(4)) : undefined;
                   const cleanImageData =
                     params.imageData !== undefined
                       ? params.imageData
@@ -4969,6 +5473,9 @@ export default function App() {
                         packName: prevPk,
                         unitsPerPack: prevUpp,
                         packPrice: prevPkp,
+                        bulkUnitName: prevBun,
+                        unitsPerBulk: prevUpb,
+                        bulkCost: prevBcst,
                         imageData: prevImg,
                         imageUrl: prevImgu,
                         expirationDate: prevExp,
@@ -4982,6 +5489,9 @@ export default function App() {
                       const nextPk = cleanPackName !== undefined ? cleanPackName : prevPk;
                       const nextUpp = cleanUnitsPerPack !== undefined ? cleanUnitsPerPack : prevUpp;
                       const nextPkp = cleanPackPrice !== undefined ? cleanPackPrice : prevPkp;
+                      const nextBun = cleanBulkUnitName !== undefined ? cleanBulkUnitName : prevBun;
+                      const nextUpb = cleanUnitsPerBulk !== undefined ? cleanUnitsPerBulk : prevUpb;
+                      const nextBcst = cleanBulkCost !== undefined ? cleanBulkCost : prevBcst;
                       const nextImg = cleanImageData !== undefined ? cleanImageData : prevImg;
                       const nextImgu = cleanImageUrl !== undefined ? cleanImageUrl : prevImgu;
                       const nextTier = cleanTier !== undefined ? cleanTier : prevTier;
@@ -5021,6 +5531,11 @@ export default function App() {
                         ...(nextUpp && nextUpp > 1 ? { unitsPerPack: nextUpp } : {}),
                         ...(nextPkp && nextPkp > 0 && nextUpp && nextUpp > 1
                           ? { packPrice: nextPkp }
+                          : {}),
+                        ...(nextBun && nextUpb && nextUpb > 1 ? { bulkUnitName: nextBun } : {}),
+                        ...(nextUpb && nextUpb > 1 ? { unitsPerBulk: nextUpb } : {}),
+                        ...(nextBcst && nextBcst > 0 && nextUpb && nextUpb > 1
+                          ? { bulkCost: nextBcst }
                           : {}),
                         ...(nextImg ? { imageData: nextImg } : {}),
                         ...(nextImgu ? { imageUrl: nextImgu } : {}),
@@ -5068,6 +5583,15 @@ export default function App() {
                           : {}),
                         ...(cleanPackPrice && cleanPackPrice > 0 && cleanUnitsPerPack && cleanUnitsPerPack > 1
                           ? { packPrice: cleanPackPrice }
+                          : {}),
+                        ...(cleanBulkUnitName && cleanUnitsPerBulk && cleanUnitsPerBulk > 1
+                          ? { bulkUnitName: cleanBulkUnitName }
+                          : {}),
+                        ...(cleanUnitsPerBulk && cleanUnitsPerBulk > 1
+                          ? { unitsPerBulk: cleanUnitsPerBulk }
+                          : {}),
+                        ...(cleanBulkCost && cleanBulkCost > 0 && cleanUnitsPerBulk && cleanUnitsPerBulk > 1
+                          ? { bulkCost: cleanBulkCost }
                           : {}),
                         ...(cleanImageData ? { imageData: cleanImageData } : {}),
                         ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
@@ -5576,6 +6100,7 @@ export default function App() {
                 payables,
                 shrinkageLogs,
                 counterfeitBills,
+                combos,
                 rate: activeRate,
                 masterPin: business.masterPin,
                 staff: staffList,
@@ -5712,6 +6237,8 @@ export default function App() {
             onPaymentSettingsSaved={setPaymentSettings}
             subView={creatorSubView}
             onChangeSubView={setCreatorSubView}
+            smartAdminDevPreview={creatorSmartAdminPreview}
+            onToggleSmartAdminDevPreview={handleToggleCreatorSmartAdminPreview}
             onToast={pushToast}
           />
         )}
@@ -5722,7 +6249,7 @@ export default function App() {
         <div className={`grid ${mobileGridClass} h-16 items-center`}>
           <button
             type="button"
-            onClick={() => setActiveTab('caja')}
+            onClick={() => handleSelectTab('caja')}
             className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
               activeTab === 'caja' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
@@ -5736,7 +6263,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('inv')}
+            onClick={() => handleSelectTab('inv')}
             className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
               activeTab === 'inv' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
@@ -5750,7 +6277,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('fia')}
+            onClick={() => handleSelectTab('fia')}
             className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
               activeTab === 'fia' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
@@ -5765,7 +6292,7 @@ export default function App() {
           {currentStaff.role === 'admin' && (
             <button
               type="button"
-              onClick={() => setActiveTab('set')}
+              onClick={() => handleSelectTab('set')}
               className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
                 activeTab === 'set' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
               }`}
@@ -5781,7 +6308,7 @@ export default function App() {
           {showCreatorTab && (
             <button
               type="button"
-              onClick={() => setActiveTab('creator')}
+              onClick={() => handleSelectTab('creator')}
               className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
                 activeTab === 'creator' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
               }`}
@@ -5816,6 +6343,7 @@ export default function App() {
         open={supportModalOpen}
         onClose={() => setSupportModalOpen(false)}
         initialTab={supportInitialTab}
+        prefillDraft={supportPrefillDraft}
         mode={isCloud ? 'cloud' : 'local'}
         deviceCode={effectiveLicense?.deviceCode || getOrCreateDeviceCode()}
         businessName={business?.name || 'Mi Negocio Móvil'}
@@ -6140,6 +6668,26 @@ export default function App() {
           setRateModalOpen(true);
         }}
       />
+
+      {/* // BLOCK: SMART_ADMIN_UI — quick prefilled Combo creator from suggestions */}
+      {smartComboModalState.open && (
+        <Block4CombosPanel
+          open={smartComboModalState.open}
+          rate={activeRate}
+          isAdmin={currentStaff.role === 'admin'}
+          inventory={inventory}
+          combos={combos}
+          initialDraft={smartComboModalState.prefill}
+          onSaveCombo={async (params) => {
+            await handleSaveCombo(params);
+            setSmartComboModalState({ open: false, prefill: null });
+          }}
+          onToggleComboActive={handleToggleComboActive}
+          onDeleteCombo={handleDeleteCombo}
+          onClose={() => setSmartComboModalState({ open: false, prefill: null })}
+          onToast={pushToast}
+        />
+      )}
 
       <LegalModal
         open={legalOpen}

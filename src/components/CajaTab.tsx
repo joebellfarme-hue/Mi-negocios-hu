@@ -54,12 +54,15 @@ import {
   InventoryItem,
   InvoiceLineRecord,
   InvoiceMetadata,
+  MealCombo,
+  MealComboCategory,
   OperationalMode,
   PaymentEntry,
   PaymentMethodName,
   PeriodFilter,
   RestockTask,
   RouteLoadout,
+  SmartAdminComboPerformance,
   StaffMember,
   StorefrontOrder,
   StorefrontOrderStatus,
@@ -69,6 +72,15 @@ import {
   WithdrawalCategory,
 } from '../types';
 import { OrderQrValidationResult, validateOrderQrScan } from '../utils/block5Logic';
+import {
+  computeComboFinancials,
+  formatComboComponentsSummary,
+  formatShortageErrorMessage,
+  getMealCategoryLabel,
+  getMealCategoryMeta,
+  getSuggestedMealCategoryForHour,
+  validateCartAndComboStock,
+} from '../utils/comboLogic';
 import {
   formatBs,
   formatNum,
@@ -124,6 +136,8 @@ interface CajaTabProps {
   staffList?: StaffMember[];
   rate: number;
   inventory: InventoryItem[];
+  combos?: MealCombo[];
+  comboPerformanceById?: Record<string, SmartAdminComboPerformance>;
   transactions: Transaction[];
   fiados?: FiadoAccount[];
   customers?: CustomerRecord[];
@@ -219,6 +233,8 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   staffList = [],
   rate,
   inventory,
+  combos = [],
+  comboPerformanceById = {},
   transactions,
   fiados = [],
   customers = [],
@@ -287,6 +303,8 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [justCompletedSale, setJustCompletedSale] = useState(false);
   const [showFinancialSummary, setShowFinancialSummary] = useState(false);
+  // BLOCK: SALES_COMBO_SUGGESTIONS
+  const [comboFilter, setComboFilter] = useState<'suggested' | 'all' | MealComboCategory>('suggested');
 
   // Deli / Scale weight mode for Kg products
   const [scaleMode, setScaleMode] = useState<'weight' | 'amount'>('weight');
@@ -811,6 +829,103 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     onToast('success', `+1 ${item.name}${tierTag} (${formatUsd(unitPrice)})`);
   };
 
+  // BLOCK: SALES_COMBO_SUGGESTIONS
+  const suggestedMealCategoryNow = useMemo(() => getSuggestedMealCategoryForHour(), []);
+
+  const activeCombosWithMeta = useMemo(() => {
+    const activeOnly = combos.filter((c) => c.active && (c.components || []).length > 0);
+    return activeOnly
+      .map((combo) => ({
+        combo,
+        fin: computeComboFinancials(combo, sortedInventory),
+        perf: comboPerformanceById[combo.id],
+      }))
+      .sort((a, b) => {
+        const aMatch = a.combo.mealCategory === suggestedMealCategoryNow ? 0 : 1;
+        const bMatch = b.combo.mealCategory === suggestedMealCategoryNow ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        // BLOCK: SMART_ADMIN_UI — prioritize best-selling combos at current hour/day
+        const aTop = a.perf?.isTopNow ? 0 : 1;
+        const bTop = b.perf?.isTopNow ? 0 : 1;
+        if (aTop !== bTop) return aTop - bTop;
+        const aAvail = a.fin.availableUnits > 0 ? 0 : 1;
+        const bAvail = b.fin.availableUnits > 0 ? 0 : 1;
+        if (aAvail !== bAvail) return aAvail - bAvail;
+        const salesDiff = (b.perf?.salesCount || 0) - (a.perf?.salesCount || 0);
+        if (salesDiff !== 0) return salesDiff;
+        return a.combo.name.localeCompare(b.combo.name, 'es');
+      });
+  }, [combos, sortedInventory, suggestedMealCategoryNow, comboPerformanceById]);
+
+  const filteredSuggestedCombos = useMemo(() => {
+    if (comboFilter === 'all') return activeCombosWithMeta;
+    if (comboFilter === 'suggested') {
+      const nowMatches = activeCombosWithMeta.filter(
+        (entry) => entry.combo.mealCategory === suggestedMealCategoryNow
+      );
+      return nowMatches.length > 0 ? nowMatches : activeCombosWithMeta;
+    }
+    return activeCombosWithMeta.filter((entry) => entry.combo.mealCategory === comboFilter);
+  }, [activeCombosWithMeta, comboFilter, suggestedMealCategoryNow]);
+
+  const handleAddComboToCart = (combo: MealCombo) => {
+    const fin = computeComboFinancials(combo, sortedInventory);
+    if (fin.unitPriceUsd <= 0) {
+      onToast('error', `El combo "${combo.name}" tiene precio $0,00. Configúralo en Inventarios.`);
+      return;
+    }
+
+    const stockCheck = validateCartAndComboStock({
+      existingLines: cart,
+      incomingCombo: combo,
+      incomingComboQty: 1,
+      inventory: sortedInventory,
+    });
+    if (!stockCheck.ok) {
+      onToast('error', formatShortageErrorMessage(stockCheck.shortages));
+      return;
+    }
+
+    const catLabel = getMealCategoryLabel(combo.mealCategory);
+    setCart((prev) => {
+      const lineId = `combo:${combo.id}`;
+      const idx = prev.findIndex((l) => l.productId === lineId);
+      if (idx >= 0) {
+        const cur = prev[idx];
+        const nextQty = +(cur.quantity + 1).toFixed(3);
+        const qFmt = formatNum(nextQty, 0);
+        const next = [...prev];
+        next[idx] = {
+          ...cur,
+          quantity: nextQty,
+          unitPrice: fin.unitPriceUsd,
+          subtotal: +(nextQty * fin.unitPriceUsd).toFixed(2),
+          comboComponents: combo.components,
+          description: `🍱 ${combo.name} (${qFmt} Unid. x ${formatUsd(fin.unitPriceUsd)})`,
+        };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          productId: lineId,
+          customName: combo.name,
+          description: `🍱 ${combo.name} (1 Unid. x ${formatUsd(fin.unitPriceUsd)})`,
+          quantity: 1,
+          unitPrice: fin.unitPriceUsd,
+          subtotal: +fin.unitPriceUsd.toFixed(2),
+          unit: 'Unid.',
+          category: `Combo · ${catLabel}`,
+          comboId: combo.id,
+          comboCategory: combo.mealCategory,
+          comboComponents: combo.components,
+        },
+      ];
+    });
+    setTxType('income');
+    onToast('success', `+1 ${combo.name} (${formatUsd(fin.unitPriceUsd)})`);
+  };
+
   const handleSwitchPriceTier = (nextTier: 'retail' | 'wholesale') => {
     setPriceTier(nextTier);
     if (selectedProductObj) {
@@ -965,6 +1080,23 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const handleAddToCart = () => {
     const line = buildCartLine();
     if (!line) return;
+    if (
+      txType === 'income' &&
+      line.productId !== 'c' &&
+      line.productId !== 'unk' &&
+      cart.some((l) => l.comboComponents && l.comboComponents.length > 0)
+    ) {
+      const stockCheck = validateCartAndComboStock({
+        existingLines: cart,
+        incomingSingleProductId: line.productId,
+        incomingSingleQty: line.quantity,
+        inventory: sortedInventory,
+      });
+      if (!stockCheck.ok) {
+        onToast('error', formatShortageErrorMessage(stockCheck.shortages));
+        return;
+      }
+    }
     setCart((prev) => [...prev, line]);
     resetLineInputs();
   };
@@ -1174,6 +1306,21 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const handleSubmitInvoice = async (overrideMethod?: PaymentMethodName) => {
     const linesToCommit = resolveActiveLines();
     if (!linesToCommit) return;
+
+    // BLOCK: COMBO_STOCK_DEDUCTION
+    if (
+      txType === 'income' &&
+      linesToCommit.some((l) => l.comboComponents && l.comboComponents.length > 0)
+    ) {
+      const stockCheck = validateCartAndComboStock({
+        existingLines: linesToCommit,
+        inventory: sortedInventory,
+      });
+      if (!stockCheck.ok) {
+        onToast('error', formatShortageErrorMessage(stockCheck.shortages));
+        return;
+      }
+    }
 
     const subtotal = +linesToCommit.reduce((s, l) => s + l.subtotal, 0).toFixed(2);
     const effIvaPct = txType === 'income' ? ivaPercent : 0;
@@ -2380,7 +2527,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                         <p className="text-[11px] font-semibold text-[var(--text-primary)] truncate leading-tight">
                           {item.name}
                         </p>
-                        <div className="flex items-center gap-1 mt-0.5">
+                        <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                           <span className="text-[11px] font-bold font-mono-num text-[var(--accent-text)]">
                             {formatUsd(p)}
                           </span>
@@ -2389,12 +2536,117 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                               Mayor
                             </span>
                           )}
+                          {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
+                          {item.promoActive && (
+                            <span
+                              title="Oferta / Liquidación"
+                              className="px-1 rounded bg-rose-500/15 text-[9px] font-bold text-rose-600 dark:text-rose-300"
+                            >
+                              Oferta
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* // BLOCK: SALES_COMBO_SUGGESTIONS */}
+          {activeCombosWithMeta.length > 0 && (
+            <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 dark:bg-amber-950/20 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                  <span>🍱 Combos Sugeridos ({getMealCategoryLabel(suggestedMealCategoryNow)})</span>
+                </span>
+                <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+                  {(
+                    [
+                      { id: 'suggested', label: 'Ahora' },
+                      { id: 'desayuno', label: 'Desayuno' },
+                      { id: 'almuerzo', label: 'Almuerzo' },
+                      { id: 'cena', label: 'Cena' },
+                      { id: 'all', label: 'Todos' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setComboFilter(tab.id)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors ${
+                        comboFilter === tab.id ? 'theme-pill-active' : 'theme-pill'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredSuggestedCombos.length === 0 ? (
+                <p className="text-[11px] text-[var(--text-secondary)] py-1">
+                  No hay combos activos en esta categoría. Toca «Todos» para ver los disponibles.
+                </p>
+              ) : (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {filteredSuggestedCombos.map(({ combo, fin, perf }) => {
+                    const meta = getMealCategoryMeta(combo.mealCategory);
+                    const outOfStock = fin.availableUnits <= 0;
+                    return (
+                      <button
+                        key={combo.id}
+                        type="button"
+                        onClick={() => handleAddComboToCart(combo)}
+                        className={`min-w-[168px] max-w-[210px] shrink-0 rounded-xl border p-2.5 text-left flex flex-col justify-between gap-1.5 transition-colors tap-feedback ${
+                          outOfStock
+                            ? 'border-amber-300/60 bg-[var(--bg-card)]/70 opacity-75'
+                            : perf?.isTopNow
+                            ? 'theme-option-card border-amber-500/80 ring-1 ring-amber-400/40'
+                            : 'theme-option-card hover:border-amber-500'
+                        }`}
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${meta.badgeClass}`}
+                            >
+                              {meta.label}
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono-num font-bold ${
+                                outOfStock ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'
+                              }`}
+                            >
+                              {outOfStock ? 'Sin stock' : `Disp: ${fin.availableUnits}`}
+                            </span>
+                          </div>
+                          {perf?.badgeLabel && (
+                            <p className="text-[9px] font-bold text-amber-600 dark:text-amber-300 truncate">
+                              {perf.badgeLabel}
+                            </p>
+                          )}
+                          <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                            {combo.name}
+                          </p>
+                          <p className="text-[10px] text-[var(--text-secondary)] line-clamp-2 leading-tight">
+                            {formatComboComponentsSummary(combo.components)}
+                          </p>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1 pt-1 border-t border-[var(--border-subtle)]">
+                          <span className="text-xs font-extrabold font-mono-num text-[var(--accent-text)]">
+                            {formatUsd(fin.unitPriceUsd)}
+                          </span>
+                          <span className="text-[10px] font-mono-num text-[var(--text-muted)]">
+                            {formatBs(fin.unitPriceUsd, rate)}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -2461,9 +2713,17 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                         >
                           <ProductThumbnail item={item} size="sm" />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
-                              {item.name}
-                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {item.name}
+                              </p>
+                              {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
+                              {item.promoActive && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">
+                                  Oferta / Liquidación
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] font-mono-num text-slate-500 truncate">
                               {item.category} ·{' '}
                               <span className={isLow ? 'text-amber-600 font-semibold' : ''}>
@@ -2498,9 +2758,17 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                     <>
                       <ProductThumbnail item={selectedProductObj} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
-                          {selectedProductObj.name}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {selectedProductObj.name}
+                          </p>
+                          {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
+                          {selectedProductObj.promoActive && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
+                              Oferta / Liquidación
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] font-mono-num text-slate-500 truncate">
                           {selectedProductObj.category} ·{' '}
                           {formatQtyWithUnit(
@@ -2611,9 +2879,17 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                         >
                           <ProductThumbnail item={x} size="sm" />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                              {x.name}
-                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                                {x.name}
+                              </p>
+                              {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
+                              {x.promoActive && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">
+                                  Oferta / Liquidación
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] font-mono-num text-slate-500 truncate">
                               {x.category} ·{' '}
                               <span
@@ -2969,11 +3245,18 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </div>
               <ul className="space-y-1.5">
                 {cart.map((item, idx) => (
-                  <li key={idx} className="flex items-center justify-between gap-2 text-slate-700">
-                    <span className="truncate">
-                      {item.description} ={' '}
-                      <strong className="font-mono-num">{formatUsd(item.subtotal)}</strong>
-                    </span>
+                  <li key={idx} className="flex items-start justify-between gap-2 text-slate-700">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate">
+                        {item.description} ={' '}
+                        <strong className="font-mono-num">{formatUsd(item.subtotal)}</strong>
+                      </p>
+                      {item.comboComponents && item.comboComponents.length > 0 && (
+                        <p className="text-[10px] text-amber-700 truncate">
+                          Incluye: {formatComboComponentsSummary(item.comboComponents)}
+                        </p>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setCart((prev) => prev.filter((_, i) => i !== idx))}

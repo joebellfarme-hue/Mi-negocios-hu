@@ -9,6 +9,9 @@ import {
   FiadoAccount,
   InventoryAudit,
   InventoryItem,
+  MealCombo,
+  MealComboCategory,
+  MealComboComponent,
   RateLog,
   RestockTask,
   ReturnableLoan,
@@ -24,6 +27,12 @@ import {
   UnitType,
 } from '../types';
 import { deductFifoLots } from '../utils/block4Logic';
+import {
+  formatComboComponentsSummary,
+  formatShortageErrorMessage,
+  resolveComboInventoryItem,
+  roundQty,
+} from '../utils/comboLogic';
 import {
   encodeCustomCategories,
   formatNum,
@@ -56,6 +65,7 @@ export interface LocalStoreSnapshot {
   counterfeitBills?: CounterfeitBillRecord[];
   returnables?: ReturnableLoan[];
   orders?: StorefrontOrder[];
+  combos?: MealCombo[];
 }
 
 const DB_NAME = 'mi_negocio_local_db';
@@ -81,6 +91,7 @@ const EMPTY_SNAPSHOT: LocalStoreSnapshot = {
   counterfeitBills: [],
   returnables: [],
   orders: [],
+  combos: [],
 };
 
 function openIdb(): Promise<IDBDatabase> {
@@ -233,6 +244,7 @@ export function createAutonomousLocalWorkspace(params: {
     counterfeitBills: [],
     returnables: [],
     orders: [],
+    combos: [],
   };
 
   return { snapshot, adminStaff };
@@ -262,12 +274,90 @@ export function applyLocalCartLines(params: {
   let totalUsd = 0;
   let totalProfit = 0;
 
+  // BLOCK: COMBO_STOCK_DEDUCTION
+  if (isSale && lines.some((l) => l.comboComponents && l.comboComponents.length > 0)) {
+    const comboComponentIds = new Set<string>();
+    const demand = new Map<string, { needed: number; name: string; unit: UnitType }>();
+    for (const line of lines) {
+      if (line.comboComponents && line.comboComponents.length > 0) {
+        for (const comp of line.comboComponents) {
+          const matched = resolveComboInventoryItem(comp, nextInventory);
+          const pid = matched?.id || comp.productId;
+          comboComponentIds.add(pid);
+          const prev = demand.get(pid);
+          demand.set(pid, {
+            needed: roundQty((prev?.needed || 0) + (Number(comp.quantity) || 0) * line.quantity),
+            name: matched?.name || prev?.name || comp.productName,
+            unit: matched?.unit || prev?.unit || comp.unit,
+          });
+        }
+      } else if (line.productId !== 'c' && line.productId !== 'unk') {
+        const matched = nextInventory.find((x) => x.id === line.productId);
+        const pid = matched?.id || line.productId;
+        const prev = demand.get(pid);
+        demand.set(pid, {
+          needed: roundQty((prev?.needed || 0) + line.quantity),
+          name: matched?.name || prev?.name || line.customName,
+          unit: matched?.unit || prev?.unit || line.unit,
+        });
+      }
+    }
+    const shortages = Array.from(comboComponentIds)
+      .map((pid) => {
+        const req = demand.get(pid);
+        if (!req) return null;
+        const inv = nextInventory.find((x) => x.id === pid);
+        const available = inv ? Math.max(0, Number(inv.quantity) || 0) : 0;
+        if (!inv || req.needed > available + 1e-6) {
+          return {
+            productId: pid,
+            name: req.name,
+            unit: req.unit,
+            needed: req.needed,
+            available: roundQty(available),
+            missingFromInventory: !inv,
+          };
+        }
+        return null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    if (shortages.length > 0) {
+      throw new Error(formatShortageErrorMessage(shortages));
+    }
+  }
+
   for (const line of lines) {
     const qFmt = formatNum(line.quantity, line.quantity % 1 !== 0 ? 3 : 0);
     const pFmt = formatUsd(line.unitPrice);
     totalUsd += line.subtotal;
 
-    if (line.productId === 'c' || line.productId === 'unk') {
+    if (line.comboComponents && line.comboComponents.length > 0) {
+      let comboCost = 0;
+      for (const comp of line.comboComponents) {
+        const prod = resolveComboInventoryItem(comp, nextInventory);
+        if (prod) {
+          const reqQty = roundQty((Number(comp.quantity) || 0) * line.quantity);
+          if (prod.costPrice > 0) {
+            comboCost += prod.costPrice * reqQty;
+          }
+          if (isSale) {
+            prod.quantity = +(prod.quantity - reqQty).toFixed(3);
+            prod.lastSoldTs = Date.now();
+            if (prod.lots && prod.lots.length > 0) {
+              const fifo = deductFifoLots(prod.lots, reqQty);
+              prod.lots = fifo.nextLots;
+              prod.expirationDate = fifo.earliestExpirationDate || '';
+            }
+          }
+        }
+      }
+      if (isSale) {
+        totalProfit += +(line.subtotal - comboCost).toFixed(2);
+      }
+      descriptions.push(
+        `🍱 ${line.customName} (${qFmt} x ${pFmt}) [${formatComboComponentsSummary(line.comboComponents)}]`
+      );
+    } else if (line.productId === 'c' || line.productId === 'unk') {
       const prefix = line.productId === 'unk' ? '❓ ' : '';
       descriptions.push(`${prefix}${line.customName} (${qFmt} x ${pFmt})`);
 
@@ -421,11 +511,19 @@ export function importLegacyBackupToLocal(
     const packName = typeof raw.pk === 'string' && raw.pk.trim() ? truncate(raw.pk.trim(), 24) : '';
     const unitsPerPack = Math.max(0, +parseNum(raw.upp).toFixed(2));
     const packPrice = Math.max(0, +parseNum(raw.pkp).toFixed(4));
+    // BLOCK: INVENTORY_BULK_CONFIG
+    const bulkUnitName = typeof raw.bun === 'string' && raw.bun.trim() ? truncate(raw.bun.trim(), 24) : '';
+    const unitsPerBulk = Math.max(0, +parseNum(raw.upb).toFixed(2));
+    const bulkCost = Math.max(0, +parseNum(raw.bcst).toFixed(4));
     const wholesalePrice = Math.max(0, +parseNum(raw.wp).toFixed(4));
     const imageData = typeof raw.img === 'string' && raw.img.startsWith('data:image/') ? raw.img.slice(0, 139500) : '';
     const imageUrl = typeof raw.imgu === 'string' && raw.imgu.trim() ? truncate(raw.imgu.trim(), 500) : '';
     const expirationDate = typeof raw.exp === 'string' && raw.exp.trim() ? truncate(raw.exp.trim(), 16) : '';
     const pinnedBestSeller = Boolean(raw.pin);
+    const promoActive = Boolean(raw.pa);
+    const originalSalePrice = Math.max(0, +parseNum(raw.opr).toFixed(4));
+    const restockPaused = Boolean(raw.rp);
+    const restockPausedAtTs = Number(raw.rpts) > 0 ? Math.round(Number(raw.rpts)) : 0;
     next.inventory.push({
       id: makeDocId(`imp_inv_${i}`),
       ownerId,
@@ -440,10 +538,17 @@ export function importLegacyBackupToLocal(
       ...(packName ? { packName } : {}),
       ...(unitsPerPack > 1 ? { unitsPerPack } : {}),
       ...(packPrice > 0 ? { packPrice } : {}),
+      ...(bulkUnitName && unitsPerBulk > 1 ? { bulkUnitName } : {}),
+      ...(unitsPerBulk > 1 ? { unitsPerBulk } : {}),
+      ...(bulkCost > 0 && unitsPerBulk > 1 ? { bulkCost } : {}),
       ...(imageData ? { imageData } : {}),
       ...(imageUrl ? { imageUrl } : {}),
       ...(expirationDate ? { expirationDate } : {}),
       ...(pinnedBestSeller ? { pinnedBestSeller: true } : {}),
+      ...(promoActive ? { promoActive: true } : {}),
+      ...(originalSalePrice > 0 ? { originalSalePrice } : {}),
+      ...(restockPaused ? { restockPaused: true } : {}),
+      ...(restockPausedAtTs > 0 ? { restockPausedAtTs } : {}),
     });
     count++;
   }
@@ -833,6 +938,65 @@ export function importLegacyBackupToLocal(
         reportedBy: truncate(String(raw.rb || 'Admin'), 60),
         ts: Number(raw.ts) || Date.now() - i * 1000,
         dateStr: truncate(String(raw.dt || ns.dt), 24),
+      },
+    ];
+    count++;
+  }
+
+  // Meal combos backup restore
+  const comboKeys = new Set(
+    (next.combos || []).map(
+      (c) => `${c.name.trim().toLowerCase()}||${c.mealCategory}`
+    )
+  );
+  const comboArr = Array.isArray(parsed.cmb) ? parsed.cmb : [];
+  for (let i = 0; i < comboArr.length; i++) {
+    const raw = comboArr[i];
+    const name = truncate(String(raw.n || '').trim(), 80);
+    if (!name) continue;
+    const catRaw = String(raw.cat || 'desayuno');
+    const mealCategory: MealComboCategory =
+      catRaw === 'almuerzo' || catRaw === 'cena' || catRaw === 'personalizado'
+        ? catRaw
+        : 'desayuno';
+    const key = `${name.toLowerCase()}||${mealCategory}`;
+    if (comboKeys.has(key)) continue;
+    comboKeys.add(key);
+
+    const rawComps = Array.isArray(raw.it) ? raw.it : [];
+    const components: MealComboComponent[] = rawComps
+      .map((cp: Record<string, unknown>) => {
+        const pname = truncate(String(cp.pn || cp.productName || '').trim(), 100);
+        const qty = Math.max(0.001, +parseNum((cp.q ?? cp.quantity) as string | number | undefined).toFixed(3));
+        const unit = normalizeUnitType(typeof cp.u === 'string' ? cp.u : typeof cp.unit === 'string' ? cp.unit : 'Unid.');
+        const matched = next.inventory.find(
+          (inv) => inv.name.trim().toLowerCase() === pname.toLowerCase()
+        );
+        return {
+          productId: matched?.id || String(cp.pid || cp.productId || ''),
+          productName: matched?.name || pname,
+          unit: matched?.unit || unit,
+          quantity: qty,
+          ...(matched ? { unitPriceSnapshot: matched.salePrice } : {}),
+        };
+      })
+      .filter((cp: MealComboComponent) => Boolean(cp.productName) && cp.quantity > 0);
+    if (components.length === 0) continue;
+
+    next.combos = [
+      ...(next.combos || []),
+      {
+        id: makeDocId(`imp_cmb_${i}`),
+        ownerId,
+        name,
+        mealCategory,
+        active: raw.act !== false && raw.act !== 0,
+        pricingMode: raw.pm === 'calculated' ? 'calculated' : 'fixed',
+        fixedPriceUsd: Math.max(0, +parseNum(raw.fp).toFixed(2)),
+        components,
+        ...(typeof raw.nt === 'string' && raw.nt ? { notes: truncate(raw.nt, 240) } : {}),
+        createdAtTs: Number(raw.cts) || Date.now() - i * 1000,
+        updatedAtTs: Date.now(),
       },
     ];
     count++;

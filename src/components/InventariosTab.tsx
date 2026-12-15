@@ -38,6 +38,10 @@ import {
 import {
   CategoryType,
   InventoryItem,
+  MealCombo,
+  MealComboCategory,
+  MealComboComponent,
+  MealComboPricingMode,
   QualityTier,
   ReturnableLoan,
   ReturnablePartyType,
@@ -76,6 +80,7 @@ import { ProductThumbnail } from './ProductIconBadge';
 import { Block4ProductImageFinder } from './blocks/Block4ProductImageFinder';
 import { Block4ReturnablesModal } from './blocks/Block4ReturnablesModal';
 import { Block4ShelfTagsModal } from './blocks/Block4ShelfTagsModal';
+import { Block4CombosPanel } from './blocks/Block4CombosPanel';
 
 interface InventariosTabProps {
   currentStaff: StaffMember;
@@ -88,6 +93,7 @@ interface InventariosTabProps {
   mascotCelebrationData?: string;
   rate: number;
   inventory: InventoryItem[];
+  combos?: MealCombo[];
   transactions?: Transaction[];
   returnables?: ReturnableLoan[];
   shrinkageLogs?: ShrinkageLog[];
@@ -95,6 +101,18 @@ interface InventariosTabProps {
   activeRouteLoadout?: RouteLoadout | null;
   privacyMode?: boolean;
   onOpenRouteLoadout?: () => void;
+  onSaveCombo?: (params: {
+    editId?: string;
+    name: string;
+    mealCategory: MealComboCategory;
+    active: boolean;
+    pricingMode: MealComboPricingMode;
+    fixedPriceUsd: number;
+    components: MealComboComponent[];
+    notes?: string;
+  }) => Promise<void>;
+  onToggleComboActive?: (combo: MealCombo) => Promise<void>;
+  onDeleteCombo?: (combo: MealCombo) => Promise<void>;
   onSaveCustomCategories: (next: string[]) => Promise<void>;
   onSaveInventory: (params: {
     selectedId: string;
@@ -109,6 +127,10 @@ interface InventariosTabProps {
     packName?: string;
     unitsPerPack?: number;
     packPrice?: number;
+    // BLOCK: INVENTORY_BULK_CONFIG
+    bulkUnitName?: string;
+    unitsPerBulk?: number;
+    bulkCost?: number;
     imageData?: string;
     imageUrl?: string;
     expirationDate?: string;
@@ -120,12 +142,21 @@ interface InventariosTabProps {
   onUpdateItemDetails: (
     item: InventoryItem,
     patch: {
+      salePrice?: number;
       imageData?: string;
       imageUrl?: string;
       wholesalePrice?: number;
+      bulkUnitName?: string;
+      unitsPerBulk?: number;
+      bulkCost?: number;
       expirationDate?: string;
       qualityTier?: QualityTier;
       pinnedBestSeller?: boolean;
+      // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+      promoActive?: boolean;
+      originalSalePrice?: number;
+      restockPaused?: boolean;
+      restockPausedAtTs?: number;
     }
   ) => Promise<void>;
   onRecordShrinkage: (params: {
@@ -165,6 +196,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   mascotCelebrationData,
   rate,
   inventory,
+  combos = [],
   transactions = [],
   returnables = [],
   shrinkageLogs = [],
@@ -172,6 +204,9 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   activeRouteLoadout,
   privacyMode = false,
   onOpenRouteLoadout,
+  onSaveCombo,
+  onToggleComboActive,
+  onDeleteCombo,
   onSaveCustomCategories,
   onSaveInventory,
   onUpdateItemDetails,
@@ -224,6 +259,11 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   const [packNameStr, setPackNameStr] = useState('Caja');
   const [unitsPerPackStr, setUnitsPerPackStr] = useState('');
   const [packPriceStr, setPackPriceStr] = useState('');
+  // BLOCK: INVENTORY_BULK_CONFIG
+  const [showBulkConfig, setShowBulkConfig] = useState(false);
+  const [bulkUnitNameStr, setBulkUnitNameStr] = useState('Bulto');
+  const [unitsPerBulkStr, setUnitsPerBulkStr] = useState('');
+  const [bulkCostStr, setBulkCostStr] = useState('');
   const [recordAsExpense, setRecordAsExpense] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -243,8 +283,9 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   const [shrinkageNotes, setShrinkageNotes] = useState('');
   const [savingShrinkage, setSavingShrinkage] = useState(false);
 
-  // Returnables & Shelf Price Tags modals
+  // Returnables, Shelf Price Tags & Combos modals
   const [showReturnablesModal, setShowReturnablesModal] = useState(false);
+  const [showCombosModal, setShowCombosModal] = useState(false);
   const [shelfTagsModal, setShelfTagsModal] = useState<{ open: boolean; initialIds?: string[] }>({
     open: false,
   });
@@ -326,6 +367,10 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     setUnitsPerPackStr('');
     setPackPriceStr('');
     setShowPackConfig(false);
+    setBulkUnitNameStr('Bulto');
+    setUnitsPerBulkStr('');
+    setBulkCostStr('');
+    setShowBulkConfig(false);
   };
 
   const handleAddCustomCategory = async () => {
@@ -390,6 +435,10 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerPackStr('');
       setPackPriceStr('');
       setShowPackConfig(false);
+      setBulkUnitNameStr('Bulto');
+      setUnitsPerBulkStr('');
+      setBulkCostStr('');
+      setShowBulkConfig(false);
       return;
     }
     const p = sortedInventory.find((x) => x.id === val);
@@ -409,6 +458,10 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerPackStr(p.unitsPerPack && p.unitsPerPack > 1 ? String(p.unitsPerPack) : '');
       setPackPriceStr(p.packPrice && p.packPrice > 0 ? toInputDec(p.packPrice, 2) : '');
       setShowPackConfig(Boolean(p.unitsPerPack && p.unitsPerPack > 1));
+      setBulkUnitNameStr(p.bulkUnitName || 'Bulto');
+      setUnitsPerBulkStr(p.unitsPerBulk && p.unitsPerBulk > 1 ? String(p.unitsPerBulk) : '');
+      setBulkCostStr(p.bulkCost && p.bulkCost > 0 ? toInputDec(p.bulkCost, 2) : '');
+      setShowBulkConfig(Boolean(p.unitsPerBulk && p.unitsPerBulk > 1));
       if (mode === 'single' && p.costPrice > 0) {
         setCostStr(toInputDec(fromUsdToCostInput(p.costPrice, costCurrency), 2));
       } else {
@@ -471,6 +524,14 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         matched.packPrice && matched.packPrice > 0 ? toInputDec(matched.packPrice, 2) : ''
       );
       setShowPackConfig(Boolean(matched.unitsPerPack && matched.unitsPerPack > 1));
+      setBulkUnitNameStr(matched.bulkUnitName || 'Bulto');
+      setUnitsPerBulkStr(
+        matched.unitsPerBulk && matched.unitsPerBulk > 1 ? String(matched.unitsPerBulk) : ''
+      );
+      setBulkCostStr(
+        matched.bulkCost && matched.bulkCost > 0 ? toInputDec(matched.bulkCost, 2) : ''
+      );
+      setShowBulkConfig(Boolean(matched.unitsPerBulk && matched.unitsPerBulk > 1));
       if (mode === 'single' && matched.costPrice > 0) {
         setCostStr(toInputDec(fromUsdToCostInput(matched.costPrice, costCurrency), 2));
       } else {
@@ -686,6 +747,9 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     const parsedPackUnits = Math.max(0, parseNum(unitsPerPackStr));
     const parsedPackPrice = Math.max(0, parseNum(packPriceStr));
     const parsedWholesale = Math.max(0, parseNum(wholesaleStr));
+    // BLOCK: INVENTORY_BULK_CONFIG
+    const parsedBulkUnits = Math.max(0, parseNum(unitsPerBulkStr));
+    const parsedBulkCost = Math.max(0, parseNum(bulkCostStr));
 
     setSubmitting(true);
     try {
@@ -702,6 +766,9 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         packName: parsedPackUnits > 1 ? packNameStr.trim() || 'Caja' : '',
         unitsPerPack: parsedPackUnits > 1 ? parsedPackUnits : 0,
         packPrice: parsedPackUnits > 1 && parsedPackPrice > 0 ? parsedPackPrice : 0,
+        bulkUnitName: parsedBulkUnits > 1 ? bulkUnitNameStr.trim() || 'Bulto' : '',
+        unitsPerBulk: parsedBulkUnits > 1 ? parsedBulkUnits : 0,
+        bulkCost: parsedBulkUnits > 1 && parsedBulkCost > 0 ? parsedBulkCost : 0,
         imageData: imageDataStr,
         imageUrl: imageUrlStr,
         expirationDate: expirationDateStr.trim(),
@@ -729,6 +796,10 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerPackStr('');
       setPackPriceStr('');
       setShowPackConfig(false);
+      setBulkUnitNameStr('Bulto');
+      setUnitsPerBulkStr('');
+      setBulkCostStr('');
+      setShowBulkConfig(false);
       setRecordAsExpense(false);
       setSelectedId('new');
     } catch {
@@ -963,6 +1034,57 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   <span>Hueso · {deadEntry.daysWithoutSale ?? 30}+d</span>
                 </span>
               )}
+              {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
+              {item.promoActive && (
+                <span
+                  title="Precio promocional de liquidación activo"
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold"
+                >
+                  <span>Oferta / Liquidación</span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      title="Quitar etiqueta de oferta y restaurar precio"
+                      aria-label={`Quitar oferta de ${item.name}`}
+                      onClick={() =>
+                        void onUpdateItemDetails(item, {
+                          promoActive: false,
+                          ...(item.originalSalePrice && item.originalSalePrice > 0
+                            ? { salePrice: item.originalSalePrice }
+                            : {}),
+                        })
+                      }
+                      className="ml-0.5 text-rose-500 hover:text-rose-800 font-bold"
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              )}
+              {item.restockPaused && (
+                <span
+                  title="Excluido de sugerencias de compra hasta mejorar rotación"
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-300 text-[10px] font-semibold"
+                >
+                  <span>No reponer por ahora</span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      title="Reanudar en lista de compra"
+                      aria-label={`Reanudar compra de ${item.name}`}
+                      onClick={() =>
+                        void onUpdateItemDetails(item, {
+                          restockPaused: false,
+                          restockPausedAtTs: 0,
+                        })
+                      }
+                      className="ml-0.5 text-slate-500 hover:text-slate-900 font-bold"
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 font-mono-num flex items-center gap-1.5 flex-wrap">
               <span className="font-sans">{item.category}</span>
@@ -976,7 +1098,15 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-semibold text-slate-800">
-                    Detal: {formatUsd(item.salePrice)} ({formatBs(item.salePrice, rate)})
+                    Detal:{' '}
+                    {item.promoActive &&
+                    item.originalSalePrice &&
+                    item.originalSalePrice > item.salePrice ? (
+                      <span className="line-through text-slate-400 mr-1">
+                        {formatUsd(item.originalSalePrice)}
+                      </span>
+                    ) : null}
+                    {formatUsd(item.salePrice)} ({formatBs(item.salePrice, rate)})
                   </span>
                 </>
               )}
@@ -993,6 +1123,15 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   <span aria-hidden="true">·</span>
                   <span className="text-blue-700 font-semibold">
                     {item.packName || 'Caja'} ({item.unitsPerPack}): {formatUsd(item.packPrice)}
+                  </span>
+                </>
+              )}
+              {isAdmin && item.unitsPerBulk && item.unitsPerBulk > 1 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-emerald-700 font-semibold">
+                    Compra {item.bulkUnitName || 'Bulto'} ×{item.unitsPerBulk}
+                    {item.bulkCost && item.bulkCost > 0 ? `: ${formatUsd(item.bulkCost)}` : ''}
                   </span>
                 </>
               )}
@@ -1508,9 +1647,109 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                       Usar {xbultoStr} {unit} del campo superior
                     </button>
                   )}
-                  <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500">
                     Activa botones de venta rápida en Caja: <strong>1 {unit}</strong>,{' '}
                     <strong>½ {packNameStr}</strong> y <strong>1 {packNameStr}</strong>.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* // BLOCK: INVENTORY_BULK_CONFIG */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setShowBulkConfig((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-800"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Compra al Mayor / Bultos (opcional)</span>
+                </span>
+                <span className="text-[11px] text-emerald-700">
+                  {showBulkConfig ? 'Ocultar' : unitsPerBulkStr ? 'Editar' : 'Configurar'}
+                </span>
+              </button>
+
+              {showBulkConfig && (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-5 space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Unidad mayorista
+                      </label>
+                      <select
+                        value={bulkUnitNameStr}
+                        onChange={(e) => setBulkUnitNameStr(e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      >
+                        <option value="Bulto">Bulto</option>
+                        <option value="Caja">Caja</option>
+                        <option value="Saco">Saco</option>
+                        <option value="Paquete">Paquete</option>
+                        <option value="Fardo">Fardo</option>
+                      </select>
+                    </div>
+                    <div className="col-span-3 space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        {unit} / {bulkUnitNameStr}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={unitsPerBulkStr}
+                        onChange={(e) => setUnitsPerBulkStr(e.target.value)}
+                        placeholder="Ej. 20"
+                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Costo {bulkUnitNameStr} ($)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={bulkCostStr}
+                        onChange={(e) => setBulkCostStr(e.target.value)}
+                        placeholder="Opcional $"
+                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                  </div>
+                  {mode === 'bulk' &&
+                    parseNum(xbultoStr) > 1 &&
+                    (parseNum(unitsPerBulkStr) !== parseNum(xbultoStr) ||
+                      (packCostUsd > 0 && parseNum(bulkCostStr) <= 0)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnitsPerBulkStr(xbultoStr);
+                          if (packCostUsd > 0) {
+                            setBulkCostStr(toInputDec(packCostUsd, 2));
+                          }
+                        }}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Usar datos de esta compra ({xbultoStr} {unit}
+                        {packCostUsd > 0 ? ` · ${formatUsd(packCostUsd)}` : ''})
+                      </button>
+                    )}
+                  {parseNum(unitsPerBulkStr) > 1 &&
+                    parseNum(bulkCostStr) <= 0 &&
+                    (unitCost > 0 || (selectedExistingProduct && selectedExistingProduct.costPrice > 0)) && (
+                      <p className="text-[11px] text-emerald-700 font-mono-num">
+                        Si omites el costo por {bulkUnitNameStr}, se estimará:{' '}
+                        <strong>
+                          {formatUsd(
+                            (unitCost > 0 ? unitCost : selectedExistingProduct?.costPrice || 0) *
+                              parseNum(unitsPerBulkStr)
+                          )}
+                        </strong>
+                      </p>
+                    )}
+                  <p className="text-[11px] text-slate-500">
+                    Para calcular reposiciones exactas por {bulkUnitNameStr.toLowerCase()} y verificar capital en Caja.
                   </p>
                 </div>
               )}
@@ -1859,6 +2098,17 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                       : ''}
                   </span>
                 </button>
+                {/* // BLOCK: INVENTORY_COMBOS */}
+                {onSaveCombo && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCombosModal(true)}
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-[11px] font-bold hover:bg-amber-100 transition-colors whitespace-nowrap shrink-0 tap-feedback"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Combos / Kits ({combos.filter((c) => c.active).length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShelfTagsModal({ open: true })}
@@ -2398,6 +2648,22 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
           inventory={sortedInventory}
           initialSelectedIds={shelfTagsModal.initialIds}
           onClose={() => setShelfTagsModal({ open: false })}
+          onToast={onToast}
+        />
+      )}
+
+      {/* // BLOCK: INVENTORY_COMBOS */}
+      {showCombosModal && onSaveCombo && onToggleComboActive && onDeleteCombo && (
+        <Block4CombosPanel
+          open={showCombosModal}
+          rate={rate}
+          isAdmin={isAdmin}
+          inventory={sortedInventory}
+          combos={combos}
+          onSaveCombo={onSaveCombo}
+          onToggleComboActive={onToggleComboActive}
+          onDeleteCombo={onDeleteCombo}
+          onClose={() => setShowCombosModal(false)}
           onToast={onToast}
         />
       )}

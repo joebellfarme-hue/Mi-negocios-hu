@@ -24,6 +24,8 @@ export interface LicenseRecord {
   status: LicenseStatus;
   trialEndsAtMs: number;
   maintenanceUntilMs?: number;
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  smartAdminEnabled?: boolean;
   deviceCode: string;
   notes: string;
 }
@@ -316,6 +318,10 @@ export interface InventoryItem {
   packName?: string;
   unitsPerPack?: number;
   packPrice?: number;
+  // BLOCK: INVENTORY_BULK_CONFIG
+  bulkUnitName?: string;
+  unitsPerBulk?: number;
+  bulkCost?: number;
   imageData?: string;
   imageUrl?: string;
   expirationDate?: string;
@@ -324,6 +330,11 @@ export interface InventoryItem {
   createdAtTs?: number;
   lastSoldTs?: number;
   pinnedBestSeller?: boolean;
+  // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+  promoActive?: boolean;
+  originalSalePrice?: number;
+  restockPaused?: boolean;
+  restockPausedAtTs?: number;
 }
 
 export interface RouteLoadoutItem {
@@ -570,8 +581,35 @@ export interface RateLog {
   reason: string;
 }
 
+// BLOCK: COMBO_LOGIC
+export type MealComboCategory = 'desayuno' | 'almuerzo' | 'cena' | 'personalizado';
+
+export type MealComboPricingMode = 'fixed' | 'calculated';
+
+export interface MealComboComponent {
+  productId: string;
+  productName: string;
+  unit: UnitType;
+  quantity: number;
+  unitPriceSnapshot?: number;
+}
+
+export interface MealCombo {
+  id: string;
+  ownerId: string;
+  name: string;
+  mealCategory: MealComboCategory;
+  active: boolean;
+  pricingMode: MealComboPricingMode;
+  fixedPriceUsd: number;
+  components: MealComboComponent[];
+  notes?: string;
+  createdAtTs?: number;
+  updatedAtTs?: number;
+}
+
 export interface CartLine {
-  productId: string; // inventory doc id, 'unk', or 'c'
+  productId: string; // inventory doc id, 'unk', 'c', or 'combo:<id>'
   customName: string;
   description: string;
   quantity: number;
@@ -579,6 +617,9 @@ export interface CartLine {
   subtotal: number;
   unit: UnitType;
   category?: string;
+  comboId?: string;
+  comboCategory?: MealComboCategory;
+  comboComponents?: MealComboComponent[];
 }
 
 export interface ToastMessage {
@@ -658,4 +699,154 @@ export interface SecurityCameraLink {
   url: string;
   notes?: string;
 }
+
+// BLOCK: SMART_ADMIN_ENGINE
+export type SmartAdminInsightType =
+  | 'combo_discovery'
+  | 'combo_star'
+  | 'restock_capital'
+  | 'slow_stock'
+  | 'habit_adaptation';
+
+export type SmartAdminActionKind =
+  | 'create_combo'
+  | 'open_restock_list'
+  | 'apply_discount'
+  | 'pause_restock'
+  | 'open_slow_stock_list'
+  | 'switch_mode'
+  | 'open_route_loadout'
+  | 'go_to_tab';
+
+export interface SmartAdminComboPrefill {
+  name: string;
+  mealCategory: MealComboCategory;
+  pricingMode: MealComboPricingMode;
+  fixedPriceUsd: number;
+  components: MealComboComponent[];
+  notes?: string;
+}
+
+export interface SmartAdminComboPerformance {
+  comboId: string;
+  salesCount: number;
+  peakCategory: MealComboCategory;
+  peakDayLabel: string;
+  isTopNow: boolean;
+  badgeLabel?: string;
+}
+
+// BLOCK: SMART_ADMIN_DEMAND_AND_CAPITAL
+export interface SmartAdminRestockItem {
+  productId: string;
+  productName: string;
+  unit: UnitType;
+  currentStock: number;
+  thisWeekSold: number;
+  prevWeekSold: number;
+  growthPct: number;
+  dailyVelocity: number;
+  daysRemaining: number | null;
+  stockoutDays: number;
+  recommendedUnits: number;
+  recommendedPacks?: number;
+  packLabel?: string;
+  unitsPerBulk?: number;
+  unitCostUsd: number;
+  bulkCostUsd?: number;
+  qtyLabel: string;
+  estimatedCostUsd: number;
+  costIsEstimated: boolean;
+  affordableUnits: number;
+  affordablePacks?: number;
+  affordableLabel?: string;
+  capitalPermits: boolean;
+  priorityScore: number;
+}
+
+// BLOCK: SMART_ADMIN_DEAD_STOCK_AND_PROMO
+export interface SmartAdminSlowProduct {
+  productId: string;
+  productName: string;
+  unit: UnitType;
+  currentStock: number;
+  salePrice: number;
+  costPrice: number;
+  daysWithoutSale: number;
+  lockedCapitalUsd: number;
+  recentSoldQty?: number;
+  costIsEstimated?: boolean;
+  severity?: 'warning' | 'critical';
+  anchorProductId?: string;
+  anchorProductName?: string;
+  rescueComboPrefill?: SmartAdminComboPrefill;
+  suggestedPromoPriceUsd?: number;
+  promoActive?: boolean;
+  originalSalePrice?: number;
+  restockPaused?: boolean;
+}
+
+export interface SmartAdminInsight {
+  id: string;
+  type: SmartAdminInsightType;
+  priority: number;
+  badge: string;
+  title: string;
+  message: string;
+  accentTone: 'amber' | 'emerald' | 'blue' | 'orange' | 'indigo';
+  primaryActionLabel?: string;
+  primaryActionKind?: SmartAdminActionKind;
+  secondaryActionLabel?: string;
+  secondaryActionKind?: SmartAdminActionKind;
+  comboPrefill?: SmartAdminComboPrefill;
+  restockItem?: SmartAdminRestockItem;
+  slowProduct?: SmartAdminSlowProduct;
+  targetMode?: OperationalMode;
+  targetTab?: ActiveTab;
+}
+
+export interface SmartAdminHabitEvent {
+  kind: 'mode' | 'tab' | 'action';
+  key: string;
+  hour: number;
+  ts: number;
+}
+
+export interface SmartAdminHabitProfile {
+  events: SmartAdminHabitEvent[];
+  dismissedIds: Record<string, number>;
+  slowWindowDays: number;
+  assistantCollapsed: boolean;
+}
+
+// BLOCK: TOWER_AI_HABIT_ADAPTATION
+export interface TowerAiQuickShortcut {
+  id: string;
+  label: string;
+  actionKind:
+    | 'go_to_tab'
+    | 'open_restock_list'
+    | 'open_slow_stock_list'
+    | 'open_route_loadout'
+    | 'create_combo';
+  targetTab?: ActiveTab;
+  count: number;
+}
+
+export interface TowerAiDailyPulse {
+  todaySalesUsd: number;
+  todayTxCount: number;
+  usualDailyAvgUsd: number;
+  paceDeltaPct: number | null;
+  paceStatus: 'above' | 'on_track' | 'below' | 'no_baseline' | 'idle_today';
+  paceSummaryLine: string;
+  topPriorityLabel: string;
+  topPriorityActionKind?: SmartAdminActionKind;
+  topPriorityInsightId?: string;
+  peakHoursLabel: string | null;
+  timeSlotLabel: 'mañana' | 'tarde' | 'noche';
+  preferredModeForSlot: OperationalMode | null;
+  preferredModeLabelForSlot: string | null;
+}
+
 

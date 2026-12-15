@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -33,10 +33,19 @@ import {
   PaymentMethodsDisplay,
 } from './PaymentAndAttachmentWidgets';
 
+// BLOCK: SMART_ADMIN_UPSELL_CARD
+export interface SupportPrefillDraft {
+  nonce: number;
+  category: DeveloperMessageCategory;
+  message: string;
+  showPayments?: boolean;
+}
+
 interface SupportModalProps {
   open: boolean;
   onClose: () => void;
   initialTab?: 'message' | 'referral';
+  prefillDraft?: SupportPrefillDraft | null;
   mode: 'cloud' | 'local';
   deviceCode: string;
   businessName: string;
@@ -69,6 +78,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   open,
   onClose,
   initialTab = 'message',
+  prefillDraft = null,
   mode,
   deviceCode,
   businessName,
@@ -89,12 +99,25 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   const [copiedRef, setCopiedRef] = useState(false);
   const [clientReplyDraft, setClientReplyDraft] = useState<Record<string, string>>({});
   const [updatingMsgId, setUpdatingMsgId] = useState<string | null>(null);
+  const lastPrefillNonceRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (open) {
       setTab(initialTab);
     }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (open && prefillDraft && lastPrefillNonceRef.current !== prefillDraft.nonce) {
+      lastPrefillNonceRef.current = prefillDraft.nonce;
+      setTab('message');
+      setCategory(prefillDraft.category);
+      setMessageText(prefillDraft.message);
+      if (prefillDraft.showPayments) {
+        setShowPaymentData(true);
+      }
+    }
+  }, [open, prefillDraft]);
 
   useEffect(() => {
     if (category === 'activacion') {

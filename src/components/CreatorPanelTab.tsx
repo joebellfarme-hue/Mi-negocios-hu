@@ -3,6 +3,7 @@ import {
   Ban,
   BellRing,
   BookOpenCheck,
+  Brain,
   Building2,
   Check,
   CheckCircle2,
@@ -13,6 +14,8 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   HelpCircle,
   KeyRound,
   Link2,
@@ -27,6 +30,7 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Trash2,
   Users,
   Wrench,
@@ -37,6 +41,7 @@ import {
   APP_REGULAR_PRICE_USD,
   createSoldAccount,
   CREATOR_EMAIL,
+  creatorSetSmartAdminEnabled,
   creatorUpdateLicense,
   deleteDeveloperMessage,
   deleteSoldAccount,
@@ -48,10 +53,12 @@ import {
   hasAnyPaymentMethod,
   isCreatorEmail,
   isLicenseBlocked,
+  isSmartAdminActivationRequestMessage,
   MAINTENANCE_PRICE_USD,
   saveCreatorPaymentSettings,
   sendCreatorBroadcastMessage,
   sendCreatorMessageToClient,
+  SMART_ADMIN_PRICE_USD,
   updateDeveloperMessage,
   updateSoldAccount,
 } from '../services/licenseService';
@@ -86,6 +93,9 @@ interface CreatorPanelTabProps {
   onPaymentSettingsSaved: (next: CreatorPaymentSettings) => void;
   subView: CreatorSubView;
   onChangeSubView: (view: CreatorSubView) => void;
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  smartAdminDevPreview: boolean;
+  onToggleSmartAdminDevPreview: (enabled: boolean) => void;
   onToast: (type: 'success' | 'error' | 'warning' | 'info', text: string) => void;
 }
 
@@ -98,6 +108,24 @@ const MSG_CATEGORY_LABELS: Record<DeveloperMessageCategory, string> = {
   queja: 'Queja / Error',
   aviso: 'Aviso / Comunicado',
 };
+
+// BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING
+function isAddonOrMaintenanceSale(
+  s: Pick<SoldAccountRecord, 'amountUsd' | 'paymentMethod' | 'activationKey'>
+): boolean {
+  const pm = (s.paymentMethod || '').toLowerCase();
+  const ak = (s.activationKey || '').toLowerCase();
+  return (
+    pm.includes('mantenimiento') ||
+    pm.includes('ia admin') ||
+    pm.includes('tower ai') ||
+    pm.includes('asistente ia') ||
+    ak.startsWith('ia5-') ||
+    ak.includes('ia admin') ||
+    ak.includes('tower ai') ||
+    (Number(s.amountUsd) > 0 && Number(s.amountUsd) <= SMART_ADMIN_PRICE_USD)
+  );
+}
 
 export const CreatorPanelTab: React.FC<CreatorPanelTabProps> = (props) => {
   if (!isCreatorEmail(props.creatorEmail)) {
@@ -115,12 +143,18 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   onPaymentSettingsSaved,
   subView,
   onChangeSubView,
+  smartAdminDevPreview,
+  onToggleSmartAdminDevPreview,
   onToast,
 }) => {
   const [filter, setFilter] = useState<'all' | 'trial' | 'active' | 'suspended'>('all');
   const [search, setSearch] = useState('');
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  const [smartAdminTogglingId, setSmartAdminTogglingId] = useState<string | null>(null);
+  const [smartRolloutSearch, setSmartRolloutSearch] = useState('');
+  const [smartRolloutFilter, setSmartRolloutFilter] = useState<'all' | 'enabled' | 'locked'>('all');
 
   // Share / Install link state
   const [shareUrl, setShareUrl] = useState<string>(() => {
@@ -136,7 +170,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
 
   // Offline key generator state
   const [deviceCodeInput, setDeviceCodeInput] = useState('');
-  const [offlinePlan, setOfflinePlan] = useState<'full' | 'trial7'>('full');
+  const [offlinePlan, setOfflinePlan] = useState<'full' | 'trial7' | 'smart_admin'>('full');
   const [generatedKey, setGeneratedKey] = useState('');
   const [showOfflineGuide, setShowOfflineGuide] = useState(true);
 
@@ -202,10 +236,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     }
 
     for (const s of soldAccounts) {
-      const isMaint =
-        s.paymentMethod.toLowerCase().includes('mantenimiento') ||
-        (Number(s.amountUsd) > 0 && Number(s.amountUsd) <= MAINTENANCE_PRICE_USD);
-      if (isMaint) continue;
+      if (isAddonOrMaintenanceSale(s)) continue;
       const licId = (s.licenseId || '').trim();
       const dc = (s.deviceCode || '').trim().toUpperCase();
       if (licId && seenLicenseIds.has(licId)) continue;
@@ -340,11 +371,47 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     });
   }, [developerMessages, msgFilter, msgSearch]);
 
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT
+  const pendingSmartAdminRequests = useMemo(() => {
+    return developerMessages.filter((m) => {
+      if (!isSmartAdminActivationRequestMessage(m)) return false;
+      if (m.status === 'resolved') return false;
+      const matched = cloudClientLicenses.find(
+        (l) =>
+          l.ownerId === m.senderUid ||
+          (m.deviceCode && l.deviceCode && l.deviceCode === m.deviceCode)
+      );
+      if (matched?.smartAdminEnabled) return false;
+      return true;
+    });
+  }, [developerMessages, cloudClientLicenses]);
+
+  const smartAdminRolloutUsers = useMemo(() => {
+    const q = smartRolloutSearch.trim().toLowerCase();
+    return cloudClientLicenses.filter((l) => {
+      const enabled = Boolean(l.smartAdminEnabled);
+      if (smartRolloutFilter === 'enabled' && !enabled) return false;
+      if (smartRolloutFilter === 'locked' && enabled) return false;
+      if (q) {
+        return (
+          l.businessName.toLowerCase().includes(q) ||
+          l.email.toLowerCase().includes(q) ||
+          l.deviceCode.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [cloudClientLicenses, smartRolloutFilter, smartRolloutSearch]);
+
+  const smartAdminEnabledCount = useMemo(
+    () => cloudClientLicenses.filter((l) => Boolean(l.smartAdminEnabled)).length,
+    [cloudClientLicenses]
+  );
+
   const isLicenseLoggedAsSold = (lic: LicenseRecord) =>
     soldAccounts.some(
       (s) =>
-        (s.amountUsd > MAINTENANCE_PRICE_USD ||
-          !s.paymentMethod.toLowerCase().includes('mantenimiento')) &&
+        !isAddonOrMaintenanceSale(s) &&
         ((s.licenseId && s.licenseId === lic.id) ||
           (s.deviceCode && lic.deviceCode && s.deviceCode === lic.deviceCode))
     );
@@ -465,6 +532,50 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     onChangeSubView('sold');
   };
 
+  // BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING
+  const handleToggleSmartAdmin = async (
+    lic: LicenseRecord,
+    nextEnabled: boolean,
+    logSale = false,
+    msgToResolve?: DeveloperMessage
+  ) => {
+    setSmartAdminTogglingId(lic.id);
+    try {
+      await creatorSetSmartAdminEnabled(lic.id, nextEnabled);
+      if (nextEnabled && logSale && creatorUid) {
+        await createSoldAccount({
+          ownerId: creatorUid,
+          licenseId: lic.id,
+          clientName: lic.businessName,
+          businessName: lic.businessName,
+          contact: lic.email,
+          accessMode: 'cloud',
+          deviceCode: lic.deviceCode,
+          activationKey: `TOWER AI ($${SMART_ADMIN_PRICE_USD})`,
+          amountUsd: SMART_ADMIN_PRICE_USD,
+          paymentMethod: `TOWER AI ($${SMART_ADMIN_PRICE_USD})`,
+          notes: `TOWER AI · Tu Administradora Inteligente habilitada`,
+        });
+      }
+      if (msgToResolve && nextEnabled) {
+        await updateDeveloperMessage(msgToResolve.id, {
+          status: 'resolved',
+          reply: `¡Listo! Ya activamos TOWER AI (Tu Administradora Inteligente) en tu cuenta (${lic.businessName}). Recarga o abre Caja/Inventarios para empezar a usarla.`,
+        });
+      }
+      onToast(
+        'success',
+        nextEnabled
+          ? `TOWER AI activado para ${lic.businessName}`
+          : `TOWER AI revocado para ${lic.businessName}`
+      );
+    } catch {
+      onToast('error', 'No se pudo actualizar el acceso de TOWER AI.');
+    } finally {
+      setSmartAdminTogglingId(null);
+    }
+  };
+
   const handlePrefillSaleFromOfflineKey = () => {
     setEditingSaleId(null);
     setSaleLicenseId('');
@@ -474,13 +585,19 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     setSaleMode('offline');
     setSaleDeviceCode(deviceCodeInput.trim().toUpperCase());
     setSaleActivationKey(generatedKey.trim());
-    setSaleAmountStr(String(pricing.currentPriceUsd));
-    setSalePaymentMethod('Pago Móvil');
-    setSaleNotes(
-      pricing.isPromoActive
-        ? `Licencia completa sin correo (Promo $${APP_PROMO_PRICE_USD})`
-        : `Licencia completa sin correo ($${APP_REGULAR_PRICE_USD})`
-    );
+    if (offlinePlan === 'smart_admin') {
+      setSaleAmountStr(String(SMART_ADMIN_PRICE_USD));
+      setSalePaymentMethod(`TOWER AI ($${SMART_ADMIN_PRICE_USD})`);
+      setSaleNotes(`Complemento TOWER AI · Administradora Inteligente ($${SMART_ADMIN_PRICE_USD})`);
+    } else {
+      setSaleAmountStr(String(pricing.currentPriceUsd));
+      setSalePaymentMethod('Pago Móvil');
+      setSaleNotes(
+        pricing.isPromoActive
+          ? `Licencia completa sin correo (Promo $${APP_PROMO_PRICE_USD})`
+          : `Licencia completa sin correo ($${APP_REGULAR_PRICE_USD})`
+      );
+    }
     onChangeSubView('sold');
   };
 
@@ -524,9 +641,11 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
         onToast('success', 'Registro de venta actualizado');
       } else {
         const cleanDc = saleDeviceCode.trim().toUpperCase();
-        const isMaintSale =
-          salePaymentMethod.toLowerCase().includes('mantenimiento') ||
-          (amt > 0 && amt <= MAINTENANCE_PRICE_USD);
+        const isMaintOrAddon = isAddonOrMaintenanceSale({
+          amountUsd: amt,
+          paymentMethod: salePaymentMethod,
+          activationKey: saleActivationKey,
+        });
         const alreadyCounted =
           (saleLicenseId &&
             cloudClientLicenses.some((l) => l.id === saleLicenseId && l.status === 'active')) ||
@@ -534,8 +653,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             soldAccounts.some(
               (s) =>
                 s.deviceCode.trim().toUpperCase() === cleanDc &&
-                !s.paymentMethod.toLowerCase().includes('mantenimiento') &&
-                s.amountUsd > MAINTENANCE_PRICE_USD
+                !isAddonOrMaintenanceSale(s)
             ));
 
         await createSoldAccount({
@@ -552,7 +670,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
           saleDate: nowStr().dt,
           notes: saleNotes.trim(),
         });
-        if (!isMaintSale && !alreadyCounted) {
+        if (!isMaintOrAddon && !alreadyCounted) {
           await syncActivatedCount(effectiveActivatedCount + 1);
         }
         onToast('success', 'Cuenta vendida agregada al inventario');
@@ -918,15 +1036,21 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     }
   };
 
-  const handleGenerateKeyIntoReply = (msg: DeveloperMessage) => {
+  const handleGenerateKeyIntoReply = (
+    msg: DeveloperMessage,
+    plan: 'full' | 'smart_admin' = 'full'
+  ) => {
     if (!msg.deviceCode) {
       onToast('error', 'Este mensaje no incluye código de instalación');
       return;
     }
-    const key = generateOfflineActivationKey(msg.deviceCode, 'full');
+    const key = generateOfflineActivationKey(msg.deviceCode, plan);
     setReplyDraft((prev) => ({
       ...prev,
-      [msg.id]: `¡Pago confirmado! Tu llave de activación permanente es: ${key}`,
+      [msg.id]:
+        plan === 'smart_admin'
+          ? `¡Pago confirmado! Tu llave IA5 para activar TOWER AI (Tu Administradora Inteligente) es: ${key}`
+          : `¡Pago confirmado! Tu llave de activación permanente es: ${key}`,
     }));
     onToast('success', `Llave ${key} lista en la respuesta`);
   };
@@ -1181,6 +1305,213 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             </div>
           </div>
 
+          {/* // BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING */}
+          <div className="surface-card rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0">
+                  <Brain className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                      Despliegue Controlado: TOWER AI
+                    </h2>
+                    <span className="text-xs font-mono-num text-[var(--text-secondary)]">
+                      {smartAdminEnabledCount} activos · Add-on ${SMART_ADMIN_PRICE_USD} USD
+                    </span>
+                    {pendingSmartAdminRequests.length > 0 && (
+                      <span className="text-xs font-bold text-amber-700 dark:text-amber-300 font-mono-num">
+                        · {pendingSmartAdminRequests.length}{' '}
+                        {pendingSmartAdminRequests.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                    Para usuarios estándar TOWER AI permanece oculta con propuesta de ${SMART_ADMIN_PRICE_USD} USD hasta que la habilites aquí o mediante llave IA5.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onToggleSmartAdminDevPreview(!smartAdminDevPreview)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors shrink-0 ${
+                  smartAdminDevPreview
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'border theme-btn-outline'
+                }`}
+              >
+                {smartAdminDevPreview ? (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    <span>Vista Previa TOWER AI: ACTIVA (Mi Cuenta)</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Probar Vista Previa TOWER AI (Mi Cuenta)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {pendingSmartAdminRequests.length > 0 && (
+              <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>Solicitudes pendientes de TOWER AI (${SMART_ADMIN_PRICE_USD} USD)</span>
+                </div>
+                <div className="space-y-2">
+                  {pendingSmartAdminRequests.map((reqMsg) => {
+                    const matched = cloudClientLicenses.find(
+                      (l) =>
+                        l.ownerId === reqMsg.senderUid ||
+                        (reqMsg.deviceCode && l.deviceCode && l.deviceCode === reqMsg.deviceCode)
+                    );
+                    const busyToggle = matched ? smartAdminTogglingId === matched.id : false;
+                    return (
+                      <div
+                        key={reqMsg.id}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 flex flex-wrap items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                            {reqMsg.businessName} · {reqMsg.senderName}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-secondary)] break-all">
+                            {reqMsg.senderEmail || 'Sin correo'}
+                            {reqMsg.deviceCode ? ` · ${reqMsg.deviceCode}` : ''} · {reqMsg.dateTimeStr}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2">
+                            {reqMsg.message}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {matched ? (
+                            <button
+                              type="button"
+                              disabled={busyToggle}
+                              onClick={() => handleToggleSmartAdmin(matched, true, true, reqMsg)}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {busyToggle ? 'Activando…' : `Aprobar y Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                            </button>
+                          ) : reqMsg.deviceCode ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeviceCodeInput(reqMsg.deviceCode);
+                                setOfflinePlan('smart_admin');
+                                setGeneratedKey(
+                                  generateOfflineActivationKey(reqMsg.deviceCode, 'smart_admin')
+                                );
+                                handleGenerateKeyIntoReply(reqMsg, 'smart_admin');
+                                onChangeSubView('messages');
+                              }}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                            >
+                              Generar Llave IA5
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMsgFilter('activacion');
+                              onChangeSubView('messages');
+                            }}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg border theme-btn-outline text-xs font-semibold"
+                          >
+                            Ver Mensaje
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl w-fit">
+                {(
+                  [
+                    { id: 'all', label: `Todos (${cloudClientLicenses.length})` },
+                    { id: 'enabled', label: `TOWER AI Activa (${smartAdminEnabledCount})` },
+                    {
+                      id: 'locked',
+                      label: `Bloqueados (${Math.max(0, cloudClientLicenses.length - smartAdminEnabledCount)})`,
+                    },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSmartRolloutFilter(t.id)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                      smartRolloutFilter === t.id ? 'theme-pill-active' : 'theme-pill'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={smartRolloutSearch}
+                  onChange={(e) => setSmartRolloutSearch(e.target.value)}
+                  placeholder="Filtrar cliente para TOWER AI…"
+                  className="w-full min-h-[36px] pl-8 pr-3 py-1 rounded-xl border theme-input text-xs"
+                />
+              </div>
+            </div>
+
+            {smartAdminRolloutUsers.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[var(--text-secondary)]">
+                No hay clientes que coincidan con este filtro de despliegue.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                {smartAdminRolloutUsers.map((lic) => {
+                  const enabled = Boolean(lic.smartAdminEnabled);
+                  const busyToggle = smartAdminTogglingId === lic.id;
+                  return (
+                    <div
+                      key={`rollout_${lic.id}`}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/50 px-3 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                          {lic.businessName}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {lic.email || 'Sin correo'} · <span className="font-mono-num">{lic.deviceCode}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyToggle}
+                        onClick={() => handleToggleSmartAdmin(lic, !enabled, !enabled)}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-colors disabled:opacity-50 ${
+                          enabled
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-red-500/15 hover:text-red-700 hover:border-red-500/30'
+                            : 'btn-primary-gradient'
+                        }`}
+                      >
+                        {busyToggle ? '…' : enabled ? 'TOWER AI Activa · Revocar' : `Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Remote Cloud Licenses List */}
             <div className="lg:col-span-8 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
@@ -1290,6 +1621,14 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                 Sin mant. (${MAINTENANCE_PRICE_USD}/mes)
                               </p>
                             ) : null}
+
+                            <p
+                              className={`text-[11px] font-semibold ${
+                                lic.smartAdminEnabled ? 'text-indigo-700' : 'text-slate-400'
+                              }`}
+                            >
+                              {lic.smartAdminEnabled ? 'TOWER AI: Activa' : 'TOWER AI: Bloqueada'}
+                            </p>
                           </div>
                         </div>
 
@@ -1390,6 +1729,33 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                               + Inventario Vendidas
                             </button>
                           )}
+
+                          {/* // BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING */}
+                          <button
+                            type="button"
+                            disabled={smartAdminTogglingId === lic.id}
+                            onClick={() =>
+                              handleToggleSmartAdmin(
+                                lic,
+                                !lic.smartAdminEnabled,
+                                !lic.smartAdminEnabled
+                              )
+                            }
+                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1 disabled:opacity-50 ${
+                              lic.smartAdminEnabled
+                                ? 'border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-red-50 hover:border-red-300 hover:text-red-700'
+                                : 'border border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700'
+                            }`}
+                          >
+                            <Brain className="w-3.5 h-3.5" />
+                            <span>
+                              {smartAdminTogglingId === lic.id
+                                ? 'Guardando…'
+                                : lic.smartAdminEnabled
+                                ? 'Revocar TOWER AI'
+                                : `Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                            </span>
+                          </button>
                         </div>
                       </div>
                     );
@@ -1435,11 +1801,16 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   </label>
                   <select
                     value={offlinePlan}
-                    onChange={(e) => setOfflinePlan(e.target.value as 'full' | 'trial7')}
+                    onChange={(e) =>
+                      setOfflinePlan(e.target.value as 'full' | 'trial7' | 'smart_admin')
+                    }
                     className="w-full min-h-[44px] px-3 py-2 rounded-xl border theme-input text-sm"
                   >
                     <option value="full">
                       Licencia Completa (${pricing.currentPriceUsd} - Permanente)
+                    </option>
+                    <option value="smart_admin">
+                      TOWER AI · Administradora IA (${SMART_ADMIN_PRICE_USD} - Add-on)
                     </option>
                     <option value="trial7">Extender Prueba (+7 días)</option>
                   </select>
@@ -1469,14 +1840,18 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                         <Copy className="w-3.5 h-3.5" />
                         Copiar Llave
                       </button>
-                      {offlinePlan === 'full' && (
+                      {(offlinePlan === 'full' || offlinePlan === 'smart_admin') && (
                         <button
                           type="button"
                           onClick={handlePrefillSaleFromOfflineKey}
                           className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400 bg-white text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors"
                         >
                           <PlusCircle className="w-3.5 h-3.5" />
-                          Registrar en Cuentas Vendidas (${pricing.currentPriceUsd})
+                          Registrar en Cuentas Vendidas ($
+                          {offlinePlan === 'smart_admin'
+                            ? SMART_ADMIN_PRICE_USD
+                            : pricing.currentPriceUsd}
+                          )
                         </button>
                       )}
                     </div>
@@ -1776,12 +2151,15 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     <option value="Binance / USDT">Binance / USDT</option>
                     <option value="Transferencia">Transferencia</option>
                     <option value="Mantenimiento ($1/mes)">Mantenimiento ($1/mes)</option>
+                    <option value={`TOWER AI ($${SMART_ADMIN_PRICE_USD})`}>
+                      TOWER AI (${SMART_ADMIN_PRICE_USD})
+                    </option>
                     <option value="Otro">Otro</option>
                   </select>
                 </div>
               </div>
 
-              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5`}>
+              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
                 {pricing.isPromoActive && (
                   <button
                     type="button"
@@ -1805,6 +2183,17 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   {pricing.isPromoActive
                     ? `Regular (${APP_REGULAR_PRICE_USD})`
                     : `Licencia (${APP_REGULAR_PRICE_USD})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaleAmountStr(String(SMART_ADMIN_PRICE_USD));
+                    setSalePaymentMethod(`TOWER AI ($${SMART_ADMIN_PRICE_USD})`);
+                    setSaleNotes('Complemento TOWER AI');
+                  }}
+                  className="min-h-[32px] px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-semibold hover:bg-indigo-100 transition-colors"
+                >
+                  TOWER AI (${SMART_ADMIN_PRICE_USD})
                 </button>
                 <button
                   type="button"
@@ -2574,15 +2963,43 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                               </button>
                             )}
 
+                            {matchedLicense &&
+                              isSmartAdminActivationRequestMessage(msg) &&
+                              !matchedLicense.smartAdminEnabled && (
+                                <button
+                                  type="button"
+                                  disabled={smartAdminTogglingId === matchedLicense.id}
+                                  onClick={() =>
+                                    handleToggleSmartAdmin(matchedLicense, true, true, msg)
+                                  }
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 transition-colors inline-flex items-center gap-1"
+                                >
+                                  <Brain className="w-3.5 h-3.5" />
+                                  <span>
+                                    Activar TOWER AI (${SMART_ADMIN_PRICE_USD}) y Resolver
+                                  </span>
+                                </button>
+                              )}
+
                             {msg.deviceCode && (
-                              <button
-                                type="button"
-                                onClick={() => handleGenerateKeyIntoReply(msg)}
-                                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                <span>Generar Llave FULL</span>
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateKeyIntoReply(msg, 'full')}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
+                                  <span>Llave FULL</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateKeyIntoReply(msg, 'smart_admin')}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition-colors inline-flex items-center gap-1"
+                                >
+                                  <Brain className="w-3.5 h-3.5" />
+                                  <span>Llave IA5 (${SMART_ADMIN_PRICE_USD})</span>
+                                </button>
+                              </>
                             )}
 
                             {replyVal.trim() && (

@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -27,6 +28,10 @@ import {
   InventoryAudit,
   InventoryItem,
   InventoryLot,
+  MealCombo,
+  MealComboCategory,
+  MealComboComponent,
+  MealComboPricingMode,
   OperationalMode,
   PayableKind,
   PayableStatus,
@@ -53,6 +58,12 @@ import {
   UnitType,
 } from '../types';
 import { addFifoLot, deductFifoLots, normalizeQualityTier } from '../utils/block4Logic';
+import {
+  formatComboComponentsSummary,
+  formatShortageErrorMessage,
+  resolveComboInventoryItem,
+  roundQty,
+} from '../utils/comboLogic';
 import {
   buildOrderCode,
   buildOrderQrToken,
@@ -624,6 +635,10 @@ export async function upsertInventoryItem(params: {
   packName?: string;
   unitsPerPack?: number;
   packPrice?: number;
+  // BLOCK: INVENTORY_BULK_CONFIG
+  bulkUnitName?: string;
+  unitsPerBulk?: number;
+  bulkCost?: number;
   imageData?: string;
   imageUrl?: string;
   expirationDate?: string;
@@ -650,6 +665,10 @@ export async function upsertInventoryItem(params: {
     packName,
     unitsPerPack,
     packPrice,
+    // BLOCK: INVENTORY_BULK_CONFIG
+    bulkUnitName,
+    unitsPerBulk,
+    bulkCost,
     imageData,
     imageUrl,
     expirationDate,
@@ -720,6 +739,10 @@ export async function upsertInventoryItem(params: {
         const cleanPackName = packName !== undefined ? truncate(packName.trim(), 24) : undefined;
         const cleanUnitsPerPack = unitsPerPack !== undefined ? Math.max(0, Math.min(10000, +unitsPerPack.toFixed(2))) : undefined;
         const cleanPackPrice = packPrice !== undefined ? Math.max(0, +packPrice.toFixed(4)) : undefined;
+        // BLOCK: INVENTORY_BULK_CONFIG
+        const cleanBulkUnitName = bulkUnitName !== undefined ? truncate(bulkUnitName.trim(), 24) : undefined;
+        const cleanUnitsPerBulk = unitsPerBulk !== undefined ? Math.max(0, Math.min(10000, +unitsPerBulk.toFixed(2))) : undefined;
+        const cleanBulkCost = bulkCost !== undefined ? Math.max(0, +bulkCost.toFixed(4)) : undefined;
 
         productName = serverData ? String(serverData.name || targetItem.name) : targetItem.name;
         prevQuantity = serverQty;
@@ -781,6 +804,15 @@ export async function upsertInventoryItem(params: {
           if (cleanPackPrice !== undefined) {
             updatePayload.packPrice = cleanPackPrice;
           }
+          if (cleanBulkUnitName !== undefined) {
+            updatePayload.bulkUnitName = cleanBulkUnitName;
+          }
+          if (cleanUnitsPerBulk !== undefined) {
+            updatePayload.unitsPerBulk = cleanUnitsPerBulk;
+          }
+          if (cleanBulkCost !== undefined) {
+            updatePayload.bulkCost = cleanBulkCost;
+          }
           if (cleanImageData !== undefined) {
             updatePayload.imageData = cleanImageData;
           }
@@ -815,6 +847,9 @@ export async function upsertInventoryItem(params: {
             ...(cleanPackName ? { packName: cleanPackName } : {}),
             ...(cleanUnitsPerPack && cleanUnitsPerPack > 1 ? { unitsPerPack: cleanUnitsPerPack } : {}),
             ...(cleanPackPrice && cleanPackPrice > 0 ? { packPrice: cleanPackPrice } : {}),
+            ...(cleanBulkUnitName && cleanUnitsPerBulk && cleanUnitsPerBulk > 1 ? { bulkUnitName: cleanBulkUnitName } : {}),
+            ...(cleanUnitsPerBulk && cleanUnitsPerBulk > 1 ? { unitsPerBulk: cleanUnitsPerBulk } : {}),
+            ...(cleanBulkCost && cleanBulkCost > 0 && cleanUnitsPerBulk && cleanUnitsPerBulk > 1 ? { bulkCost: cleanBulkCost } : {}),
             ...(cleanImageData ? { imageData: cleanImageData } : {}),
             ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
             ...(nextEarliestExp ? { expirationDate: nextEarliestExp } : {}),
@@ -831,6 +866,9 @@ export async function upsertInventoryItem(params: {
         const cleanPackName = packName ? truncate(packName.trim(), 24) : '';
         const cleanUnitsPerPack = unitsPerPack ? Math.max(0, Math.min(10000, +unitsPerPack.toFixed(2))) : 0;
         const cleanPackPrice = packPrice ? Math.max(0, +packPrice.toFixed(4)) : 0;
+        const cleanBulkUnitName = bulkUnitName ? truncate(bulkUnitName.trim(), 24) : '';
+        const cleanUnitsPerBulk = unitsPerBulk ? Math.max(0, Math.min(10000, +unitsPerBulk.toFixed(2))) : 0;
+        const cleanBulkCost = bulkCost ? Math.max(0, +bulkCost.toFixed(4)) : 0;
         let initialLotsData = '';
         if (cleanExpDate && newQuantity > 0) {
           const added = addFifoLot([], {
@@ -855,6 +893,9 @@ export async function upsertInventoryItem(params: {
           ...(cleanPackName ? { packName: cleanPackName } : {}),
           ...(cleanUnitsPerPack > 1 ? { unitsPerPack: cleanUnitsPerPack } : {}),
           ...(cleanPackPrice > 0 ? { packPrice: cleanPackPrice } : {}),
+          ...(cleanBulkUnitName && cleanUnitsPerBulk > 1 ? { bulkUnitName: cleanBulkUnitName } : {}),
+          ...(cleanUnitsPerBulk > 1 ? { unitsPerBulk: cleanUnitsPerBulk } : {}),
+          ...(cleanBulkCost > 0 && cleanUnitsPerBulk > 1 ? { bulkCost: cleanBulkCost } : {}),
           ...(cleanImageData ? { imageData: cleanImageData } : {}),
           ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
           ...(cleanExpDate ? { expirationDate: cleanExpDate } : {}),
@@ -931,12 +972,21 @@ export async function updateInventoryItemDetails(
     salePrice?: number;
     wholesalePrice?: number;
     costPrice?: number;
+    // BLOCK: INVENTORY_BULK_CONFIG
+    bulkUnitName?: string;
+    unitsPerBulk?: number;
+    bulkCost?: number;
     imageData?: string;
     imageUrl?: string;
     expirationDate?: string;
     qualityTier?: QualityTier;
     lots?: InventoryLot[];
     pinnedBestSeller?: boolean;
+    // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+    promoActive?: boolean;
+    originalSalePrice?: number;
+    restockPaused?: boolean;
+    restockPausedAtTs?: number;
   }
 ): Promise<void> {
   const path = `businesses/${uid}/inventory/${itemId}`;
@@ -949,6 +999,9 @@ export async function updateInventoryItemDetails(
   if (patch.salePrice !== undefined) payload.salePrice = Math.max(0, +patch.salePrice.toFixed(4));
   if (patch.wholesalePrice !== undefined) payload.wholesalePrice = Math.max(0, +patch.wholesalePrice.toFixed(4));
   if (patch.costPrice !== undefined) payload.costPrice = Math.max(0, +patch.costPrice.toFixed(4));
+  if (patch.bulkUnitName !== undefined) payload.bulkUnitName = truncate(patch.bulkUnitName.trim(), 24);
+  if (patch.unitsPerBulk !== undefined) payload.unitsPerBulk = Math.max(0, Math.min(10000, +patch.unitsPerBulk.toFixed(2)));
+  if (patch.bulkCost !== undefined) payload.bulkCost = Math.max(0, +patch.bulkCost.toFixed(4));
   if (patch.imageData !== undefined) payload.imageData = patch.imageData.slice(0, 139500);
   if (patch.imageUrl !== undefined) payload.imageUrl = truncate(patch.imageUrl.trim(), 500);
   if (patch.expirationDate !== undefined) payload.expirationDate = truncate(patch.expirationDate.trim(), 16);
@@ -958,6 +1011,22 @@ export async function updateInventoryItemDetails(
     if (cleanTier) payload.qualityTier = cleanTier;
   }
   if (patch.pinnedBestSeller !== undefined) payload.pinnedBestSeller = patch.pinnedBestSeller;
+  if (patch.promoActive !== undefined) {
+    payload.promoActive = patch.promoActive;
+    if (!patch.promoActive) payload.originalSalePrice = deleteField();
+  }
+  if (patch.originalSalePrice !== undefined) {
+    payload.originalSalePrice =
+      patch.originalSalePrice > 0 ? +patch.originalSalePrice.toFixed(4) : deleteField();
+  }
+  if (patch.restockPaused !== undefined) {
+    payload.restockPaused = patch.restockPaused;
+    if (!patch.restockPaused) payload.restockPausedAtTs = deleteField();
+  }
+  if (patch.restockPausedAtTs !== undefined) {
+    payload.restockPausedAtTs =
+      patch.restockPausedAtTs > 0 ? Math.round(patch.restockPausedAtTs) : deleteField();
+  }
 
   try {
     await updateDoc(doc(db, 'businesses', uid, 'inventory', itemId), payload);
@@ -987,10 +1056,21 @@ async function processCartLinesInTransaction(params: {
   const { uid, lines, inventory, isSale, motivo, staffName, tx } = params;
   const ns = nowStr();
 
-  // Read latest server inventory state BEFORE any writes inside the transaction
-  const uniqueIds = Array.from(
-    new Set(lines.map((l) => l.productId).filter((id) => id !== 'c' && id !== 'unk'))
-  );
+  // BLOCK: COMBO_STOCK_DEDUCTION
+  // Read latest server inventory state BEFORE any writes inside the transaction (including all combo components)
+  const rawIdSet = new Set<string>();
+  for (const l of lines) {
+    if (l.comboComponents && l.comboComponents.length > 0) {
+      for (const comp of l.comboComponents) {
+        const matched = resolveComboInventoryItem(comp, inventory);
+        const pid = matched?.id || comp.productId;
+        if (pid && pid !== 'c' && pid !== 'unk') rawIdSet.add(pid);
+      }
+    } else if (l.productId && l.productId !== 'c' && l.productId !== 'unk') {
+      rawIdSet.add(l.productId);
+    }
+  }
+  const uniqueIds = Array.from(rawIdSet);
   const serverItems = new Map<string, InventoryItem>();
   const initialQty = new Map<string, number>();
   const workingQty = new Map<string, number>();
@@ -1042,6 +1122,58 @@ async function processCartLinesInTransaction(params: {
     })
   );
 
+  // Enforce atomic component stock sufficiency for any combo in the cart before mutations
+  if (isSale && lines.some((l) => l.comboComponents && l.comboComponents.length > 0)) {
+    const comboComponentIds = new Set<string>();
+    const demand = new Map<string, { needed: number; name: string; unit: UnitType }>();
+    for (const line of lines) {
+      if (line.comboComponents && line.comboComponents.length > 0) {
+        for (const comp of line.comboComponents) {
+          const matched = resolveComboInventoryItem(comp, inventory);
+          const pid = matched?.id || comp.productId;
+          comboComponentIds.add(pid);
+          const prev = demand.get(pid);
+          const srv = serverItems.get(pid);
+          demand.set(pid, {
+            needed: roundQty((prev?.needed || 0) + (Number(comp.quantity) || 0) * line.quantity),
+            name: srv?.name || matched?.name || prev?.name || comp.productName,
+            unit: srv?.unit || matched?.unit || prev?.unit || comp.unit,
+          });
+        }
+      } else if (line.productId !== 'c' && line.productId !== 'unk') {
+        const srv = serverItems.get(line.productId);
+        const prev = demand.get(line.productId);
+        demand.set(line.productId, {
+          needed: roundQty((prev?.needed || 0) + line.quantity),
+          name: srv?.name || prev?.name || line.customName,
+          unit: srv?.unit || prev?.unit || line.unit,
+        });
+      }
+    }
+    const shortages = Array.from(comboComponentIds)
+      .map((pid) => {
+        const req = demand.get(pid);
+        if (!req) return null;
+        const srv = serverItems.get(pid);
+        const available = srv ? Math.max(0, workingQty.get(pid) ?? srv.quantity) : 0;
+        if (!srv || req.needed > available + 1e-6) {
+          return {
+            productId: pid,
+            name: req.name,
+            unit: req.unit,
+            needed: req.needed,
+            available: roundQty(available),
+            missingFromInventory: !srv,
+          };
+        }
+        return null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    if (shortages.length > 0) {
+      throw new Error(formatShortageErrorMessage(shortages));
+    }
+  }
+
   const descriptions: string[] = [];
   let totalUsd = 0;
   let totalProfit = 0;
@@ -1052,7 +1184,35 @@ async function processCartLinesInTransaction(params: {
     const pFmt = formatUsd(line.unitPrice);
     totalUsd += line.subtotal;
 
-    if (line.productId === 'c' || line.productId === 'unk') {
+    if (line.comboComponents && line.comboComponents.length > 0) {
+      let comboCost = 0;
+      for (const comp of line.comboComponents) {
+        const matched = resolveComboInventoryItem(comp, inventory);
+        const pid = matched?.id || comp.productId;
+        const prod = serverItems.get(pid);
+        if (prod) {
+          const reqQty = roundQty((Number(comp.quantity) || 0) * line.quantity);
+          if (prod.costPrice > 0) {
+            comboCost += prod.costPrice * reqQty;
+          }
+          if (isSale) {
+            const currentQty = workingQty.get(prod.id) ?? prod.quantity;
+            workingQty.set(prod.id, +(currentQty - reqQty).toFixed(3));
+            const currLots = workingLots.get(prod.id) || [];
+            if (currLots.length > 0) {
+              const fifo = deductFifoLots(currLots, reqQty);
+              workingLots.set(prod.id, fifo.nextLots);
+            }
+          }
+        }
+      }
+      if (isSale) {
+        totalProfit += +(line.subtotal - comboCost).toFixed(2);
+      }
+      descriptions.push(
+        `🍱 ${line.customName} (${qFmt} x ${pFmt}) [${formatComboComponentsSummary(line.comboComponents)}]`
+      );
+    } else if (line.productId === 'c' || line.productId === 'unk') {
       const prefix = line.productId === 'unk' ? '❓ ' : '';
       descriptions.push(`${prefix}${line.customName} (${qFmt} x ${pFmt})`);
 
@@ -2380,6 +2540,120 @@ export async function deleteStorefrontOrder(uid: string, orderId: string): Promi
   }
 }
 
+// BLOCK: COMBO_LOGIC
+export async function upsertMealCombo(params: {
+  uid: string;
+  editId?: string;
+  name: string;
+  mealCategory: MealComboCategory;
+  active: boolean;
+  pricingMode: MealComboPricingMode;
+  fixedPriceUsd: number;
+  components: MealComboComponent[];
+  notes?: string;
+}): Promise<MealCombo> {
+  const {
+    uid,
+    editId,
+    name,
+    mealCategory,
+    active,
+    pricingMode,
+    fixedPriceUsd,
+    components,
+    notes,
+  } = params;
+  const comboId = editId || makeDocId('cmb');
+  const cleanName = truncate(name.trim() || 'Combo', 80);
+  const cleanPrice = Math.max(0, +Number(fixedPriceUsd || 0).toFixed(2));
+  const cleanNotes = notes ? truncate(notes.trim(), 240) : '';
+  const cleanComponents: MealComboComponent[] = components
+    .map((c) => ({
+      productId: truncate(c.productId, 128),
+      productName: truncate(c.productName, 100),
+      unit: normalizeUnitType(c.unit),
+      quantity: Math.max(0.001, +Number(c.quantity || 0).toFixed(3)),
+      ...(c.unitPriceSnapshot !== undefined
+        ? { unitPriceSnapshot: Math.max(0, +Number(c.unitPriceSnapshot).toFixed(4)) }
+        : {}),
+    }))
+    .filter((c) => Boolean(c.productId) && c.quantity > 0);
+  const itemsData = truncate(JSON.stringify(cleanComponents), 16000);
+  const nowTs = Date.now();
+  const path = `businesses/${uid}/combos/${comboId}`;
+
+  try {
+    if (editId) {
+      await updateDoc(doc(db, 'businesses', uid, 'combos', comboId), {
+        name: cleanName,
+        mealCategory,
+        active: Boolean(active),
+        pricingMode: pricingMode === 'calculated' ? 'calculated' : 'fixed',
+        fixedPriceUsd: cleanPrice,
+        itemsData: itemsData.length >= 2 ? itemsData : '[]',
+        ...(cleanNotes ? { notes: cleanNotes } : { notes: '' }),
+        updatedAtTs: nowTs,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'businesses', uid, 'combos', comboId), {
+        ownerId: uid,
+        name: cleanName,
+        mealCategory,
+        active: Boolean(active),
+        pricingMode: pricingMode === 'calculated' ? 'calculated' : 'fixed',
+        fixedPriceUsd: cleanPrice,
+        itemsData: itemsData.length >= 2 ? itemsData : '[]',
+        ...(cleanNotes ? { notes: cleanNotes } : {}),
+        createdAtTs: nowTs,
+        updatedAtTs: nowTs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return {
+      id: comboId,
+      ownerId: uid,
+      name: cleanName,
+      mealCategory,
+      active: Boolean(active),
+      pricingMode: pricingMode === 'calculated' ? 'calculated' : 'fixed',
+      fixedPriceUsd: cleanPrice,
+      components: cleanComponents,
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
+      updatedAtTs: nowTs,
+    };
+  } catch (err) {
+    handleFirestoreError(err, editId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function toggleMealComboActive(
+  uid: string,
+  comboId: string,
+  active: boolean
+): Promise<void> {
+  const path = `businesses/${uid}/combos/${comboId}`;
+  try {
+    await updateDoc(doc(db, 'businesses', uid, 'combos', comboId), {
+      active: Boolean(active),
+      updatedAtTs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMealCombo(uid: string, comboId: string): Promise<void> {
+  const path = `businesses/${uid}/combos/${comboId}`;
+  try {
+    await deleteDoc(doc(db, 'businesses', uid, 'combos', comboId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export function buildLegacyBackupPayload(params: {
   transactions: Transaction[];
   tasks: RestockTask[];
@@ -2393,6 +2667,7 @@ export function buildLegacyBackupPayload(params: {
   payables?: SupplierPayable[];
   shrinkageLogs?: ShrinkageLog[];
   counterfeitBills?: CounterfeitBillRecord[];
+  combos?: MealCombo[];
   rate: number;
   masterPin: string;
   staff: StaffMember[];
@@ -2437,10 +2712,17 @@ export function buildLegacyBackupPayload(params: {
       ...(x.packName ? { pk: x.packName } : {}),
       ...(x.unitsPerPack && x.unitsPerPack > 1 ? { upp: x.unitsPerPack } : {}),
       ...(x.packPrice && x.packPrice > 0 ? { pkp: x.packPrice } : {}),
+      ...(x.bulkUnitName ? { bun: x.bulkUnitName } : {}),
+      ...(x.unitsPerBulk && x.unitsPerBulk > 1 ? { upb: x.unitsPerBulk } : {}),
+      ...(x.bulkCost && x.bulkCost > 0 ? { bcst: x.bulkCost } : {}),
       ...(x.imageData ? { img: x.imageData } : {}),
       ...(x.imageUrl ? { imgu: x.imageUrl } : {}),
       ...(x.expirationDate ? { exp: x.expirationDate } : {}),
       ...(x.pinnedBestSeller ? { pin: 1 } : {}),
+      ...(x.promoActive ? { pa: 1 } : {}),
+      ...(x.originalSalePrice && x.originalSalePrice > 0 ? { opr: x.originalSalePrice } : {}),
+      ...(x.restockPaused ? { rp: 1 } : {}),
+      ...(x.restockPausedAtTs && x.restockPausedAtTs > 0 ? { rpts: x.restockPausedAtTs } : {}),
     })),
     au: params.audits.map((x, idx) => ({
       id: idx + 1,
@@ -2583,6 +2865,25 @@ export function buildLegacyBackupPayload(params: {
           })),
         }
       : {}),
+    ...(params.combos && params.combos.length > 0
+      ? {
+          cmb: params.combos.map((c) => ({
+            n: c.name,
+            cat: c.mealCategory,
+            act: c.active ? 1 : 0,
+            pm: c.pricingMode,
+            fp: c.fixedPriceUsd,
+            it: c.components.map((cp) => ({
+              pid: cp.productId,
+              pn: cp.productName,
+              u: cp.unit,
+              q: cp.quantity,
+            })),
+            ...(c.notes ? { nt: c.notes } : {}),
+            ...(c.createdAtTs ? { cts: c.createdAtTs } : {}),
+          })),
+        }
+      : {}),
     rt: params.rate,
     mp: params.masterPin,
     ...(params.customCategoriesData ? { cats: params.customCategoriesData } : {}),
@@ -2609,7 +2910,8 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
       !Array.isArray(parsed.cust) &&
       !Array.isArray(parsed.pay) &&
       !Array.isArray(parsed.shk) &&
-      !Array.isArray(parsed.rlLoadouts))
+      !Array.isArray(parsed.rlLoadouts) &&
+      !Array.isArray(parsed.cmb))
   ) {
     throw new Error('El código de respaldo no tiene el formato válido.');
   }
@@ -2630,6 +2932,7 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
     shkSnap,
     loadoutSnap,
     cbillSnap,
+    comboSnap,
   ] = await Promise.all([
     getDoc(doc(db, 'businesses', uid)),
     getDocs(collection(db, 'businesses', uid, 'inventory')),
@@ -2645,10 +2948,14 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
     getDocs(collection(db, 'businesses', uid, 'shrinkageLogs')),
     getDocs(collection(db, 'businesses', uid, 'routeLoadouts')),
     getDocs(collection(db, 'businesses', uid, 'counterfeitBills')),
+    getDocs(collection(db, 'businesses', uid, 'combos')),
   ]);
 
   const invKeys = new Set(
     invSnap.docs.map((d) => `${String(d.data().name || '').trim().toLowerCase()}||${String(d.data().category || '').trim().toLowerCase()}`)
+  );
+  const invIdByName = new Map<string, string>(
+    invSnap.docs.map((d) => [String(d.data().name || '').trim().toLowerCase(), d.id])
   );
   const txKeys = new Set(
     txSnap.docs.map((d) => `${Number(d.data().ts) || 0}||${(Number(d.data().amountUsd) || 0).toFixed(2)}||${String(d.data().description || '').trim().toLowerCase()}`)
@@ -2685,6 +2992,9 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
   );
   const cbillKeys = new Set(
     cbillSnap.docs.map((d) => `${Number(d.data().denomination) || 20}||${String(d.data().serial || '').trim().toUpperCase()}`)
+  );
+  const comboKeys = new Set(
+    comboSnap.docs.map((d) => `${String(d.data().name || '').trim().toLowerCase()}||${String(d.data().mealCategory || 'desayuno')}`)
   );
 
   let batch = writeBatch(db);
@@ -2735,11 +3045,19 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
     const packName = typeof raw.pk === 'string' && raw.pk.trim() ? truncate(raw.pk.trim(), 24) : '';
     const unitsPerPack = Math.max(0, +parseNum(raw.upp).toFixed(2));
     const packPrice = Math.max(0, +parseNum(raw.pkp).toFixed(4));
+    const bulkUnitName = typeof raw.bun === 'string' && raw.bun.trim() ? truncate(raw.bun.trim(), 24) : '';
+    const unitsPerBulk = Math.max(0, +parseNum(raw.upb).toFixed(2));
+    const bulkCost = Math.max(0, +parseNum(raw.bcst).toFixed(4));
     const imageData = typeof raw.img === 'string' && raw.img.trim() ? truncate(raw.img.trim(), 140000) : '';
     const imageUrl = typeof raw.imgu === 'string' && raw.imgu.trim() ? truncate(raw.imgu.trim(), 500) : '';
     const expirationDate = typeof raw.exp === 'string' && raw.exp.trim() ? truncate(raw.exp.trim(), 16) : '';
     const pinnedBestSeller = Boolean(raw.pin);
+    const promoActive = Boolean(raw.pa);
+    const originalSalePrice = Math.max(0, +parseNum(raw.opr).toFixed(4));
+    const restockPaused = Boolean(raw.rp);
+    const restockPausedAtTs = Number(raw.rpts) > 0 ? Math.round(Number(raw.rpts)) : 0;
     const id = makeDocId(`imp_inv_${i}`);
+    invIdByName.set(name.trim().toLowerCase(), id);
     batch.set(doc(db, 'businesses', uid, 'inventory', id), {
       ownerId: uid,
       category: cat,
@@ -2753,10 +3071,17 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
       ...(packName ? { packName } : {}),
       ...(unitsPerPack > 1 ? { unitsPerPack } : {}),
       ...(packPrice > 0 ? { packPrice } : {}),
+      ...(bulkUnitName && unitsPerBulk > 1 ? { bulkUnitName } : {}),
+      ...(unitsPerBulk > 1 ? { unitsPerBulk } : {}),
+      ...(bulkCost > 0 && unitsPerBulk > 1 ? { bulkCost } : {}),
       ...(imageData ? { imageData } : {}),
       ...(imageUrl ? { imageUrl } : {}),
       ...(expirationDate ? { expirationDate } : {}),
       ...(pinnedBestSeller ? { pinnedBestSeller: true } : {}),
+      ...(promoActive ? { promoActive: true } : {}),
+      ...(originalSalePrice > 0 ? { originalSalePrice } : {}),
+      ...(restockPaused ? { restockPaused: true } : {}),
+      ...(restockPausedAtTs > 0 ? { restockPausedAtTs } : {}),
       updatedAt: serverTimestamp(),
     });
     count++;
@@ -3150,6 +3475,58 @@ export async function importBackupJson(uid: string, rawJson: string): Promise<nu
     await commitIfFull();
   }
 
+  const comboArr = Array.isArray(parsed.cmb) ? parsed.cmb : [];
+  for (let i = 0; i < comboArr.length; i++) {
+    const raw = comboArr[i];
+    const name = truncate(String(raw.n || '').trim(), 80);
+    if (!name) continue;
+    const catRaw = String(raw.cat || 'desayuno');
+    const mealCategory: MealComboCategory =
+      catRaw === 'almuerzo' || catRaw === 'cena' || catRaw === 'personalizado'
+        ? catRaw
+        : 'desayuno';
+    const key = `${name.toLowerCase()}||${mealCategory}`;
+    if (comboKeys.has(key)) continue;
+    comboKeys.add(key);
+
+    const rawComps = Array.isArray(raw.it) ? raw.it : [];
+    const components: MealComboComponent[] = rawComps
+      .map((cp: Record<string, unknown>) => {
+        const pname = truncate(String(cp.pn || cp.productName || '').trim(), 100);
+        const qty = Math.max(0.001, +parseNum((cp.q ?? cp.quantity) as string | number | undefined).toFixed(3));
+        const unit = normalizeUnitType(typeof cp.u === 'string' ? cp.u : typeof cp.unit === 'string' ? cp.unit : 'Unid.');
+        const resolvedId = invIdByName.get(pname.toLowerCase()) || truncate(String(cp.pid || cp.productId || pname), 128);
+        return {
+          productId: resolvedId,
+          productName: pname,
+          unit,
+          quantity: qty,
+        };
+      })
+      .filter((cp: MealComboComponent) => Boolean(cp.productName) && cp.quantity > 0);
+    if (components.length === 0) continue;
+
+    const itemsData = truncate(JSON.stringify(components), 16000);
+    const notes = typeof raw.nt === 'string' && raw.nt ? truncate(raw.nt, 240) : '';
+    batch.set(doc(db, 'businesses', uid, 'combos', makeDocId(`imp_cmb_${i}`)), {
+      ownerId: uid,
+      name,
+      mealCategory,
+      active: raw.act !== false && raw.act !== 0,
+      pricingMode: raw.pm === 'calculated' ? 'calculated' : 'fixed',
+      fixedPriceUsd: Math.max(0, +parseNum(raw.fp).toFixed(2)),
+      itemsData: itemsData.length >= 2 ? itemsData : '[]',
+      ...(notes ? { notes } : {}),
+      createdAtTs: Number(raw.cts) || Date.now() - i * 1000,
+      updatedAtTs: Date.now(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    count++;
+    totalImported++;
+    await commitIfFull();
+  }
+
   try {
     if (count > 0) {
       await batch.commit();
@@ -3245,7 +3622,7 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
   }
 
   // Deduplicate against current cloud collections
-  const [invSnap, txSnap, fiSnap, tkSnap, auSnap, rlSnap, stSnap, drwSnap, custSnap, paySnap, shkSnap, loadoutSnap, cbillSnap] =
+  const [invSnap, txSnap, fiSnap, tkSnap, auSnap, rlSnap, stSnap, drwSnap, custSnap, paySnap, shkSnap, loadoutSnap, cbillSnap, comboSnap] =
     await Promise.all([
       getDocs(collection(db, 'businesses', uid, 'inventory')),
       getDocs(collection(db, 'businesses', uid, 'transactions')),
@@ -3260,10 +3637,14 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
       getDocs(collection(db, 'businesses', uid, 'shrinkageLogs')),
       getDocs(collection(db, 'businesses', uid, 'routeLoadouts')),
       getDocs(collection(db, 'businesses', uid, 'counterfeitBills')),
+      getDocs(collection(db, 'businesses', uid, 'combos')),
     ]);
 
   const invKeys = new Set(
     invSnap.docs.map((d) => `${String(d.data().name || '').trim().toLowerCase()}||${String(d.data().category || '').trim().toLowerCase()}`)
+  );
+  const invIdByName = new Map<string, string>(
+    invSnap.docs.map((d) => [String(d.data().name || '').trim().toLowerCase(), d.id])
   );
   const txKeys = new Set(
     txSnap.docs.map((d) => `${Number(d.data().ts) || 0}||${(Number(d.data().amountUsd) || 0).toFixed(2)}||${String(d.data().description || '').trim().toLowerCase()}`)
@@ -3301,6 +3682,9 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
   const cbillKeys = new Set(
     cbillSnap.docs.map((d) => `${Number(d.data().denomination) || 20}||${String(d.data().serial || '').trim().toUpperCase()}`)
   );
+  const comboKeys = new Set(
+    comboSnap.docs.map((d) => `${String(d.data().name || '').trim().toLowerCase()}||${String(d.data().mealCategory || 'desayuno')}`)
+  );
 
   let batch = writeBatch(db);
   let count = 0;
@@ -3325,10 +3709,15 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
     const packName = item.packName ? truncate(item.packName.trim(), 24) : '';
     const unitsPerPack = item.unitsPerPack && item.unitsPerPack > 1 ? +Number(item.unitsPerPack).toFixed(2) : 0;
     const packPrice = item.packPrice && item.packPrice > 0 ? +Number(item.packPrice).toFixed(4) : 0;
+    const bulkUnitName = item.bulkUnitName ? truncate(item.bulkUnitName.trim(), 24) : '';
+    const unitsPerBulk = item.unitsPerBulk && item.unitsPerBulk > 1 ? +Number(item.unitsPerBulk).toFixed(2) : 0;
+    const bulkCost = item.bulkCost && item.bulkCost > 0 ? +Number(item.bulkCost).toFixed(4) : 0;
     const imageData = item.imageData ? truncate(item.imageData.trim(), 140000) : '';
     const imageUrl = item.imageUrl ? truncate(item.imageUrl.trim(), 500) : '';
     const expirationDate = item.expirationDate ? truncate(item.expirationDate.trim(), 16) : '';
-    batch.set(doc(db, 'businesses', uid, 'inventory', makeDocId(`mrg_inv_${i}`)), {
+    const newInvId = makeDocId(`mrg_inv_${i}`);
+    invIdByName.set(item.name.trim().toLowerCase(), newInvId);
+    batch.set(doc(db, 'businesses', uid, 'inventory', newInvId), {
       ownerId: uid,
       category: truncate(item.category || 'Víveres', 40),
       name: truncate(item.name || 'Producto', 100),
@@ -3341,10 +3730,21 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
       ...(packName ? { packName } : {}),
       ...(unitsPerPack > 1 ? { unitsPerPack } : {}),
       ...(packPrice > 0 ? { packPrice } : {}),
+      ...(bulkUnitName && unitsPerBulk > 1 ? { bulkUnitName } : {}),
+      ...(unitsPerBulk > 1 ? { unitsPerBulk } : {}),
+      ...(bulkCost > 0 && unitsPerBulk > 1 ? { bulkCost } : {}),
       ...(imageData ? { imageData } : {}),
       ...(imageUrl ? { imageUrl } : {}),
       ...(expirationDate ? { expirationDate } : {}),
       ...(item.pinnedBestSeller ? { pinnedBestSeller: true } : {}),
+      ...(item.promoActive ? { promoActive: true } : {}),
+      ...(item.originalSalePrice && item.originalSalePrice > 0
+        ? { originalSalePrice: +Number(item.originalSalePrice).toFixed(4) }
+        : {}),
+      ...(item.restockPaused ? { restockPaused: true } : {}),
+      ...(item.restockPausedAtTs && item.restockPausedAtTs > 0
+        ? { restockPausedAtTs: Math.round(item.restockPausedAtTs) }
+        : {}),
       updatedAt: serverTimestamp(),
     });
     count++;
@@ -3684,6 +4084,39 @@ export async function mergeLocalWorkspaceIntoCloud(params: {
       ts: Number(b.ts) || Date.now() - i * 1000,
       dateStr: truncate(b.dateStr || nowStr().dt, 24),
       createdAt: serverTimestamp(),
+    });
+    count++;
+    mergedCount++;
+    await commitIfFull();
+  }
+
+  const localCombos = localSnapshot.combos || [];
+  for (let i = 0; i < localCombos.length; i++) {
+    const c = localCombos[i];
+    const name = truncate((c.name || '').trim(), 80);
+    if (!name) continue;
+    const key = `${name.toLowerCase()}||${c.mealCategory}`;
+    if (comboKeys.has(key)) continue;
+    comboKeys.add(key);
+
+    const remappedComponents: MealComboComponent[] = (c.components || []).map((cp) => ({
+      ...cp,
+      productId: invIdByName.get(cp.productName.trim().toLowerCase()) || cp.productId,
+    }));
+    const itemsData = truncate(JSON.stringify(remappedComponents), 16000);
+    batch.set(doc(db, 'businesses', uid, 'combos', makeDocId(`mrg_cmb_${i}`)), {
+      ownerId: uid,
+      name,
+      mealCategory: c.mealCategory,
+      active: Boolean(c.active),
+      pricingMode: c.pricingMode === 'calculated' ? 'calculated' : 'fixed',
+      fixedPriceUsd: Math.max(0, +Number(c.fixedPriceUsd || 0).toFixed(2)),
+      itemsData: itemsData.length >= 2 ? itemsData : '[]',
+      ...(c.notes ? { notes: truncate(c.notes, 240) } : {}),
+      createdAtTs: Number(c.createdAtTs) || Date.now() - i * 1000,
+      updatedAtTs: Number(c.updatedAtTs) || Date.now(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
     count++;
     mergedCount++;

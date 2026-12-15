@@ -92,6 +92,9 @@
         "packName": { "type": "string", "maxLength": 24 },
         "unitsPerPack": { "type": "number" },
         "packPrice": { "type": "number" },
+        "bulkUnitName": { "type": "string", "maxLength": 24 },
+        "unitsPerBulk": { "type": "number" },
+        "bulkCost": { "type": "number" },
         "imageData": { "type": "string", "maxLength": 140000 },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "expirationDate": { "type": "string", "maxLength": 16 },
@@ -100,6 +103,10 @@
         "createdAtTs": { "type": "number" },
         "lastSoldTs": { "type": "number" },
         "pinnedBestSeller": { "type": "boolean" },
+        "promoActive": { "type": "boolean" },
+        "originalSalePrice": { "type": "number" },
+        "restockPaused": { "type": "boolean" },
+        "restockPausedAtTs": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "category", "name", "quantity", "unit", "salePrice", "costPrice", "updatedAt"]
@@ -238,6 +245,7 @@
         "status": { "type": "string", "enum": ["trial", "active", "suspended"] },
         "trialEndsAtMs": { "type": "number" },
         "maintenanceUntilMs": { "type": "number" },
+        "smartAdminEnabled": { "type": "boolean" },
         "deviceCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "notes": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -491,6 +499,26 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "orderCode", "qrToken", "qrLocked", "status", "paymentStatus", "fulfillmentType", "customerName", "customerPhone", "deliveryFeeUsd", "itemsData", "subtotalUsd", "totalUsd", "rateSnapshot", "createdAtTs", "dateStr", "timeStr", "createdAt", "updatedAt"]
+    },
+    "MealCombo": {
+      "title": "MealCombo",
+      "description": "Combos o kits de comida (Desayuno, Almuerzo, Cena o Personalizado) armados con productos reales del inventario.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mealCategory": { "type": "string", "enum": ["desayuno", "almuerzo", "cena", "personalizado"] },
+        "active": { "type": "boolean" },
+        "pricingMode": { "type": "string", "enum": ["fixed", "calculated"] },
+        "fixedPriceUsd": { "type": "number" },
+        "itemsData": { "type": "string", "minLength": 2, "maxLength": 16000 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAtTs": { "type": "number" },
+        "updatedAtTs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "mealCategory", "active", "pricingMode", "fixedPriceUsd", "itemsData", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -585,6 +613,10 @@
     "/businesses/{businessId}/returnables/{loanId}": {
       "schema": { "$ref": "#/entities/ReturnableLoan" },
       "description": "Préstamos y devoluciones de envases, botellas y cestas retornables."
+    },
+    "/businesses/{businessId}/combos/{comboId}": {
+      "schema": { "$ref": "#/entities/MealCombo" },
+      "description": "Combos y kits armados con inventario real para sugerencias y cobro en Caja."
     }
   }
 }
