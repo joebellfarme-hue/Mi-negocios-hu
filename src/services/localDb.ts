@@ -33,6 +33,7 @@ import {
   resolveComboInventoryItem,
   roundQty,
 } from '../utils/comboLogic';
+import { deductMicroRetailStock } from '../utils/microRetailEngine';
 import {
   encodeCustomCategories,
   formatNum,
@@ -341,7 +342,19 @@ export function applyLocalCartLines(params: {
             comboCost += prod.costPrice * reqQty;
           }
           if (isSale) {
-            prod.quantity = +(prod.quantity - reqQty).toFixed(3);
+            if (prod.microRetailEnabled && prod.unitsPerPack && prod.unitsPerPack > 1) {
+              const mr = deductMicroRetailStock({
+                totalUnits: prod.quantity,
+                openPackUnits: prod.openPackUnits,
+                unitsPerPack: prod.unitsPerPack,
+                deductUnits: reqQty,
+                preferSealed: false,
+              });
+              prod.quantity = mr.nextTotalUnits;
+              prod.openPackUnits = mr.nextOpenPackUnits;
+            } else {
+              prod.quantity = +(prod.quantity - reqQty).toFixed(3);
+            }
             prod.lastSoldTs = Date.now();
             if (prod.lots && prod.lots.length > 0) {
               const fifo = deductFifoLots(prod.lots, reqQty);
@@ -386,10 +399,23 @@ export function applyLocalCartLines(params: {
         if (isSale && prod.costPrice > 0) {
           totalProfit += +((line.unitPrice - prod.costPrice) * line.quantity).toFixed(2);
         }
+        const presTag = line.sellPresentationLabel ? ` [${line.sellPresentationLabel}]` : '';
         if (isSale && prod.quantity < line.quantity) {
           const falt = formatNum(line.quantity - Math.max(0, prod.quantity), unitDecimalPlaces(line.quantity - Math.max(0, prod.quantity), u));
-          descriptions.push(`❓ ${prod.name} (${qFmt} ${u} x ${pFmt})`);
-          prod.quantity = +(prod.quantity - line.quantity).toFixed(3);
+          descriptions.push(`❓ ${prod.name}${presTag} (${qFmt} ${u} x ${pFmt})`);
+          if (prod.microRetailEnabled && prod.unitsPerPack && prod.unitsPerPack > 1) {
+            const mr = deductMicroRetailStock({
+              totalUnits: prod.quantity,
+              openPackUnits: prod.openPackUnits,
+              unitsPerPack: prod.unitsPerPack,
+              deductUnits: line.quantity,
+              preferSealed: Boolean(line.preferSealedDeduction),
+            });
+            prod.quantity = mr.nextTotalUnits;
+            prod.openPackUnits = mr.nextOpenPackUnits;
+          } else {
+            prod.quantity = +(prod.quantity - line.quantity).toFixed(3);
+          }
           prod.lastSoldTs = Date.now();
           if (prod.lots && prod.lots.length > 0) {
             const fifo = deductFifoLots(prod.lots, line.quantity);
@@ -412,9 +438,21 @@ export function applyLocalCartLines(params: {
             ),
           });
         } else {
-          descriptions.push(`${prod.name} (${qFmt} ${u} x ${pFmt})`);
+          descriptions.push(`${prod.name}${presTag} (${qFmt} ${u} x ${pFmt})`);
           if (isSale) {
-            prod.quantity = +(prod.quantity - line.quantity).toFixed(3);
+            if (prod.microRetailEnabled && prod.unitsPerPack && prod.unitsPerPack > 1) {
+              const mr = deductMicroRetailStock({
+                totalUnits: prod.quantity,
+                openPackUnits: prod.openPackUnits,
+                unitsPerPack: prod.unitsPerPack,
+                deductUnits: line.quantity,
+                preferSealed: Boolean(line.preferSealedDeduction),
+              });
+              prod.quantity = mr.nextTotalUnits;
+              prod.openPackUnits = mr.nextOpenPackUnits;
+            } else {
+              prod.quantity = +(prod.quantity - line.quantity).toFixed(3);
+            }
             prod.lastSoldTs = Date.now();
             if (prod.lots && prod.lots.length > 0) {
               const fifo = deductFifoLots(prod.lots, line.quantity);
@@ -524,12 +562,22 @@ export function importLegacyBackupToLocal(
     const originalSalePrice = Math.max(0, +parseNum(raw.opr).toFixed(4));
     const restockPaused = Boolean(raw.rp);
     const restockPausedAtTs = Number(raw.rpts) > 0 ? Math.round(Number(raw.rpts)) : 0;
+    // BLOCK: MICRO_RETAIL_PACK_ENGINE
+    const quickCode = typeof raw.qk === 'string' && raw.qk.trim() ? truncate(raw.qk.trim(), 32) : '';
+    const microRetailEnabled = Boolean(raw.mr);
+    const openPackUnits = Math.max(0, +parseNum(raw.opu).toFixed(3));
+    const brazoName = typeof raw.brn === 'string' && raw.brn.trim() ? truncate(raw.brn.trim(), 24) : '';
+    const packsPerBrazo = Math.max(0, Math.round(parseNum(raw.ppb)));
+    const brazoPrice = Math.max(0, +parseNum(raw.brp).toFixed(4));
+    const brazosPerBulto = Math.max(0, Math.round(parseNum(raw.bpb)));
+    const bulkSalePrice = Math.max(0, +parseNum(raw.bsp).toFixed(4));
     next.inventory.push({
       id: makeDocId(`imp_inv_${i}`),
       ownerId,
       category: cat,
       name,
       ...(barcode ? { barcode } : {}),
+      ...(quickCode ? { quickCode } : {}),
       quantity: +parseNum(raw.q).toFixed(3),
       unit,
       salePrice: Math.max(0, +parseNum(raw.pr).toFixed(4)),
@@ -541,6 +589,13 @@ export function importLegacyBackupToLocal(
       ...(bulkUnitName && unitsPerBulk > 1 ? { bulkUnitName } : {}),
       ...(unitsPerBulk > 1 ? { unitsPerBulk } : {}),
       ...(bulkCost > 0 && unitsPerBulk > 1 ? { bulkCost } : {}),
+      ...(microRetailEnabled ? { microRetailEnabled: true } : {}),
+      ...(microRetailEnabled && openPackUnits > 0 ? { openPackUnits } : {}),
+      ...(brazoName && packsPerBrazo > 1 ? { brazoName } : {}),
+      ...(packsPerBrazo > 1 ? { packsPerBrazo } : {}),
+      ...(brazoPrice > 0 && packsPerBrazo > 1 ? { brazoPrice } : {}),
+      ...(brazosPerBulto > 1 ? { brazosPerBulto } : {}),
+      ...(bulkSalePrice > 0 ? { bulkSalePrice } : {}),
       ...(imageData ? { imageData } : {}),
       ...(imageUrl ? { imageUrl } : {}),
       ...(expirationDate ? { expirationDate } : {}),

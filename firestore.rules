@@ -184,14 +184,15 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    // BLOCK: INVENTORY_BULK_CONFIG & // BLOCK: SMART_ADMIN_PROMO_ACTIONS
+    // BLOCK: INVENTORY_BULK_CONFIG & // BLOCK: SMART_ADMIN_PROMO_ACTIONS & // BLOCK: MICRO_RETAIL_PACK_ENGINE
     function isValidInventoryItem(data, businessId) {
       return data.keys().hasAll(['ownerId', 'category', 'name', 'quantity', 'unit', 'salePrice', 'costPrice', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'category', 'name', 'barcode', 'quantity', 'unit', 'salePrice', 'wholesalePrice', 'costPrice', 'packName', 'unitsPerPack', 'packPrice', 'bulkUnitName', 'unitsPerBulk', 'bulkCost', 'imageData', 'imageUrl', 'expirationDate', 'lotsData', 'qualityTier', 'createdAtTs', 'lastSoldTs', 'pinnedBestSeller', 'promoActive', 'originalSalePrice', 'restockPaused', 'restockPausedAtTs', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'name', 'barcode', 'quickCode', 'quantity', 'unit', 'salePrice', 'wholesalePrice', 'costPrice', 'packName', 'unitsPerPack', 'packPrice', 'bulkUnitName', 'unitsPerBulk', 'bulkCost', 'microRetailEnabled', 'openPackUnits', 'brazoName', 'packsPerBrazo', 'brazoPrice', 'brazosPerBulto', 'bulkSalePrice', 'imageData', 'imageUrl', 'expirationDate', 'lotsData', 'qualityTier', 'createdAtTs', 'lastSoldTs', 'pinnedBestSeller', 'promoActive', 'originalSalePrice', 'restockPaused', 'restockPausedAtTs', 'updatedAt'])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == businessId
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 64))
+        && (!('quickCode' in data) || (data.quickCode is string && data.quickCode.size() <= 32))
         && data.quantity is number && data.quantity >= -1000000 && data.quantity <= 10000000
         && data.unit in ['Unid.', 'Kg', 'Litro']
         && data.salePrice is number && data.salePrice >= 0 && data.salePrice <= 100000000
@@ -203,6 +204,13 @@ service cloud.firestore {
         && (!('bulkUnitName' in data) || (data.bulkUnitName is string && data.bulkUnitName.size() <= 24))
         && (!('unitsPerBulk' in data) || (data.unitsPerBulk is number && data.unitsPerBulk >= 0 && data.unitsPerBulk <= 10000))
         && (!('bulkCost' in data) || (data.bulkCost is number && data.bulkCost >= 0 && data.bulkCost <= 100000000))
+        && (!('microRetailEnabled' in data) || data.microRetailEnabled is bool)
+        && (!('openPackUnits' in data) || (data.openPackUnits is number && data.openPackUnits >= 0 && data.openPackUnits <= 10000))
+        && (!('brazoName' in data) || (data.brazoName is string && data.brazoName.size() <= 24))
+        && (!('packsPerBrazo' in data) || (data.packsPerBrazo is number && data.packsPerBrazo >= 0 && data.packsPerBrazo <= 10000))
+        && (!('brazoPrice' in data) || (data.brazoPrice is number && data.brazoPrice >= 0 && data.brazoPrice <= 100000000))
+        && (!('brazosPerBulto' in data) || (data.brazosPerBulto is number && data.brazosPerBulto >= 0 && data.brazosPerBulto <= 10000))
+        && (!('bulkSalePrice' in data) || (data.bulkSalePrice is number && data.bulkSalePrice >= 0 && data.bulkSalePrice <= 100000000))
         && (!('imageData' in data) || (data.imageData is string && data.imageData.size() <= 140000))
         && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
         && (!('expirationDate' in data) || (data.expirationDate is string && data.expirationDate.size() <= 16))
@@ -755,6 +763,7 @@ service cloud.firestore {
             'category',
             'name',
             'barcode',
+            'quickCode',
             'quantity',
             'unit',
             'salePrice',
@@ -763,6 +772,16 @@ service cloud.firestore {
             'packName',
             'unitsPerPack',
             'packPrice',
+            'bulkUnitName',
+            'unitsPerBulk',
+            'bulkCost',
+            'microRetailEnabled',
+            'openPackUnits',
+            'brazoName',
+            'packsPerBrazo',
+            'brazoPrice',
+            'brazosPerBulto',
+            'bulkSalePrice',
             'imageData',
             'imageUrl',
             'expirationDate',
@@ -771,6 +790,10 @@ service cloud.firestore {
             'createdAtTs',
             'lastSoldTs',
             'pinnedBestSeller',
+            'promoActive',
+            'originalSalePrice',
+            'restockPaused',
+            'restockPausedAtTs',
             'updatedAt'
           ]);
         allow delete: if isValidId(businessId) && isValidId(itemId) && isBusinessOwner(businessId);

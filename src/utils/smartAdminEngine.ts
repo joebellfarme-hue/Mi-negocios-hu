@@ -32,6 +32,8 @@ import {
 } from './comboLogic';
 import { formatNum, formatUsd } from './format';
 import { computeDrawerExpectation, parseInvoiceMetadata } from './invoiceUtils';
+// BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+import { computeMicroRetailStockBreakdown } from './microRetailEngine';
 
 const DAY_MS = 86400000;
 const DISMISS_TTL_MS = 24 * 60 * 60 * 1000;
@@ -2030,6 +2032,48 @@ export function generateSmartAdminReport(params: {
     }
   }
 
+  // 6. Micro-retail alert: fractionable products down to their last open pack (// BLOCK: MICRO_RETAIL_POS_AND_INVENTORY)
+  const lastOpenPackItems = inventory
+    .filter((item) => !item.restockPaused && item.microRetailEnabled && item.unitsPerPack && item.unitsPerPack > 1)
+    .map((item) => ({ item, breakdown: computeMicroRetailStockBreakdown(item) }))
+    .filter((x) => x.breakdown.isLastPackOpen)
+    .sort((a, b) => a.breakdown.looseUnits - b.breakdown.looseUnits);
+
+  if (lastOpenPackItems.length > 0) {
+    const first = lastOpenPackItems[0];
+    const packLabelLower = first.breakdown.packName.toLowerCase();
+    const isFemale = /a$|cajetilla|caja|bolsa/i.test(packLabelLower);
+    const singleBadge = isFemale
+      ? `Última ${first.breakdown.packName} Abierta`
+      : `Último ${first.breakdown.packName} Abierto`;
+
+    const title =
+      lastOpenPackItems.length === 1
+        ? `${isFemale ? 'Última' : 'Último'} ${packLabelLower} abierta: ${first.item.name}`
+        : `${lastOpenPackItems.length} productos en su última caja/cajetilla abierta`;
+
+    const message =
+      lastOpenPackItems.length === 1
+        ? `Solo quedan ${formatNum(first.breakdown.looseUnits, 0)} unidades sueltas de ${first.item.name} en su última ${packLabelLower} abierta (0 selladas). Conviene reponer antes de quedar en cero.`
+        : `Solo quedan unidades sueltas sin cajas/cajetillas selladas en: ${lastOpenPackItems
+            .slice(0, 3)
+            .map((x) => `${x.item.name} (${formatNum(x.breakdown.looseUnits, 0)} unid.)`)
+            .join(', ')}${lastOpenPackItems.length > 3 ? ` y ${lastOpenPackItems.length - 3} más` : ''}. Conviene reponer pronto.`;
+
+    insights.push({
+      id: 'micro_retail_last_pack_open',
+      type: 'micro_retail_alert',
+      priority: 94,
+      badge: lastOpenPackItems.length === 1 ? singleBadge : 'Última Caja/Cajetilla Abierta',
+      title,
+      message,
+      accentTone: 'amber',
+      primaryActionLabel: restockItems.length > 0 ? 'Ver Lista de Compra' : 'Ir a Inventarios',
+      primaryActionKind: restockItems.length > 0 ? 'open_restock_list' : 'go_to_tab',
+      ...(restockItems.length === 0 ? { targetTab: 'inv' as const } : {}),
+    });
+  }
+
   // Filter out recently dismissed insights
   const activeInsights = insights
     .filter((ins) => {
@@ -2257,8 +2301,37 @@ export function askTowerAiGuide(
       };
     });
 
+    const fallbackLastOpenItems = inventory
+      .filter((item) => {
+        if (item.restockPaused || restockById.has(item.id)) return false;
+        if (!item.microRetailEnabled || !item.unitsPerPack || item.unitsPerPack <= 1) return false;
+        return computeMicroRetailStockBreakdown(item).isLastPackOpen;
+      })
+      .slice(0, 4);
+
+    const lastOpenIds = new Set(fallbackLastOpenItems.map((x) => x.id));
+
+    for (const openItem of fallbackLastOpenItems) {
+      if (tripLines.length >= 8) break;
+      const bd = computeMicroRetailStockBreakdown(openItem);
+      const hasBrazo = Boolean(bd.unitsPerBrazo > 0 && bd.packsPerBrazo > 1);
+      const targetUnits = hasBrazo ? bd.unitsPerBrazo : bd.unitsPerPack;
+      const qtyLabel = hasBrazo
+        ? `1 ${bd.brazoName.toLowerCase()} (${bd.packsPerBrazo} ${pluralizeBulkEs(bd.packName, bd.packsPerBrazo)})`
+        : `1 ${bd.packName.toLowerCase()} (${bd.unitsPerPack} ${openItem.unit})`;
+      const unitCost = openItem.costPrice > 0 ? openItem.costPrice : roundMoney(openItem.salePrice * 0.72);
+      const estCost = roundMoney(targetUnits * unitCost);
+      tripLines.push({
+        name: openItem.name,
+        qtyLabel,
+        costUsd: estCost,
+        statusNote: `última ${bd.packName.toLowerCase()} abierta (${formatNum(bd.looseUnits, 0)} unid.)`,
+      });
+    }
+
     for (const low of fallbackLowItems) {
       if (tripLines.length >= 8) break;
+      if (lastOpenIds.has(low.id)) continue;
       const hasBulk = Boolean(low.unitsPerBulk && low.unitsPerBulk > 1);
       const bulkUnit = (low.bulkUnitName || 'bulto').trim().toLowerCase();
       const targetUnits = hasBulk && low.unitsPerBulk ? low.unitsPerBulk : Math.max(6, Math.ceil(6 - low.quantity));

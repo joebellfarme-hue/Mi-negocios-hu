@@ -74,6 +74,15 @@ import {
   unitDecimalPlaces,
 } from '../utils/format';
 import { buildRestockOrderWhatsappText, buildWhatsappUrl } from '../utils/invoiceUtils';
+// BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+import {
+  computeMicroRetailStockBreakdown,
+  matchesProductSearchQuery,
+  MICRO_RETAIL_PRESETS,
+  MicroRetailPreset,
+  normalizeQuickCode,
+  pluralizeMicroRetailLabel,
+} from '../utils/microRetailEngine';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { MascotAssistantBanner } from './blocks/Block1BrandingEngine';
 import { ProductThumbnail } from './ProductIconBadge';
@@ -131,6 +140,15 @@ interface InventariosTabProps {
     bulkUnitName?: string;
     unitsPerBulk?: number;
     bulkCost?: number;
+    // BLOCK: MICRO_RETAIL_PACK_ENGINE
+    quickCode?: string;
+    microRetailEnabled?: boolean;
+    openPackUnits?: number;
+    brazoName?: string;
+    packsPerBrazo?: number;
+    brazoPrice?: number;
+    brazosPerBulto?: number;
+    bulkSalePrice?: number;
     imageData?: string;
     imageUrl?: string;
     expirationDate?: string;
@@ -149,6 +167,14 @@ interface InventariosTabProps {
       bulkUnitName?: string;
       unitsPerBulk?: number;
       bulkCost?: number;
+      quickCode?: string;
+      microRetailEnabled?: boolean;
+      openPackUnits?: number;
+      brazoName?: string;
+      packsPerBrazo?: number;
+      brazoPrice?: number;
+      brazosPerBulto?: number;
+      bulkSalePrice?: number;
       expirationDate?: string;
       qualityTier?: QualityTier;
       pinnedBestSeller?: boolean;
@@ -264,6 +290,15 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   const [bulkUnitNameStr, setBulkUnitNameStr] = useState('Bulto');
   const [unitsPerBulkStr, setUnitsPerBulkStr] = useState('');
   const [bulkCostStr, setBulkCostStr] = useState('');
+  // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+  const [quickCodeStr, setQuickCodeStr] = useState('');
+  const [microRetailEnabled, setMicroRetailEnabled] = useState(false);
+  const [openPackUnitsStr, setOpenPackUnitsStr] = useState('');
+  const [brazoNameStr, setBrazoNameStr] = useState('Brazo');
+  const [packsPerBrazoStr, setPacksPerBrazoStr] = useState('');
+  const [brazoPriceStr, setBrazoPriceStr] = useState('');
+  const [brazosPerBultoStr, setBrazosPerBultoStr] = useState('');
+  const [bulkSalePriceStr, setBulkSalePriceStr] = useState('');
   const [recordAsExpense, setRecordAsExpense] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -371,6 +406,14 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     setUnitsPerBulkStr('');
     setBulkCostStr('');
     setShowBulkConfig(false);
+    setQuickCodeStr('');
+    setMicroRetailEnabled(false);
+    setOpenPackUnitsStr('');
+    setBrazoNameStr('Brazo');
+    setPacksPerBrazoStr('');
+    setBrazoPriceStr('');
+    setBrazosPerBultoStr('');
+    setBulkSalePriceStr('');
   };
 
   const handleAddCustomCategory = async () => {
@@ -439,11 +482,20 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerBulkStr('');
       setBulkCostStr('');
       setShowBulkConfig(false);
+      setQuickCodeStr('');
+      setMicroRetailEnabled(false);
+      setOpenPackUnitsStr('');
+      setBrazoNameStr('Brazo');
+      setPacksPerBrazoStr('');
+      setBrazoPriceStr('');
+      setBrazosPerBultoStr('');
+      setBulkSalePriceStr('');
       return;
     }
     const p = sortedInventory.find((x) => x.id === val);
     if (p) {
       setBarcodeStr(p.barcode || '');
+      setQuickCodeStr(p.quickCode || '');
       setUnit(p.unit);
       setSaleStr(p.salePrice > 0 ? toInputDec(p.salePrice, 2) : '');
       setWholesaleStr(p.wholesalePrice && p.wholesalePrice > 0 ? toInputDec(p.wholesalePrice, 2) : '');
@@ -454,7 +506,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setImageUrlStr(p.imageUrl || '');
       setBulkPackCostStr('');
       setLastEditedCostField('pack');
-      setPackNameStr(p.packName || 'Caja');
+      setPackNameStr(p.packName || (p.microRetailEnabled ? 'Cajetilla' : 'Caja'));
       setUnitsPerPackStr(p.unitsPerPack && p.unitsPerPack > 1 ? String(p.unitsPerPack) : '');
       setPackPriceStr(p.packPrice && p.packPrice > 0 ? toInputDec(p.packPrice, 2) : '');
       setShowPackConfig(Boolean(p.unitsPerPack && p.unitsPerPack > 1));
@@ -462,6 +514,21 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerBulkStr(p.unitsPerBulk && p.unitsPerBulk > 1 ? String(p.unitsPerBulk) : '');
       setBulkCostStr(p.bulkCost && p.bulkCost > 0 ? toInputDec(p.bulkCost, 2) : '');
       setShowBulkConfig(Boolean(p.unitsPerBulk && p.unitsPerBulk > 1));
+      const mre = Boolean(p.microRetailEnabled && p.unitsPerPack && p.unitsPerPack > 1);
+      setMicroRetailEnabled(mre);
+      const bd = mre ? computeMicroRetailStockBreakdown(p) : null;
+      setOpenPackUnitsStr(
+        bd && bd.looseUnits > 0
+          ? String(bd.looseUnits)
+          : p.openPackUnits && p.openPackUnits > 0
+          ? String(p.openPackUnits)
+          : ''
+      );
+      setBrazoNameStr(p.brazoName || 'Brazo');
+      setPacksPerBrazoStr(p.packsPerBrazo && p.packsPerBrazo > 1 ? String(p.packsPerBrazo) : '');
+      setBrazoPriceStr(p.brazoPrice && p.brazoPrice > 0 ? toInputDec(p.brazoPrice, 2) : '');
+      setBrazosPerBultoStr(p.brazosPerBulto && p.brazosPerBulto > 1 ? String(p.brazosPerBulto) : '');
+      setBulkSalePriceStr(p.bulkSalePrice && p.bulkSalePrice > 0 ? toInputDec(p.bulkSalePrice, 2) : '');
       if (mode === 'single' && p.costPrice > 0) {
         setCostStr(toInputDec(fromUsdToCostInput(p.costPrice, costCurrency), 2));
       } else {
@@ -496,12 +563,15 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     const clean = rawCode.trim();
     if (!clean) return;
     const matched = sortedInventory.find(
-      (x) => (x.barcode || '').trim().toLowerCase() === clean.toLowerCase()
+      (x) =>
+        (x.barcode || '').trim().toLowerCase() === clean.toLowerCase() ||
+        (x.quickCode || '').trim().toLowerCase() === clean.toLowerCase()
     );
     if (matched) {
       setCategory(matched.category);
       setSelectedId(matched.id);
-      setBarcodeStr(matched.barcode || clean);
+      setBarcodeStr(matched.barcode || '');
+      setQuickCodeStr(matched.quickCode || '');
       setUnit(matched.unit);
       setSaleStr(matched.salePrice > 0 ? toInputDec(matched.salePrice, 2) : '');
       setWholesaleStr(
@@ -516,7 +586,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setImageUrlStr(matched.imageUrl || '');
       setBulkPackCostStr('');
       setLastEditedCostField('pack');
-      setPackNameStr(matched.packName || 'Caja');
+      setPackNameStr(matched.packName || (matched.microRetailEnabled ? 'Cajetilla' : 'Caja'));
       setUnitsPerPackStr(
         matched.unitsPerPack && matched.unitsPerPack > 1 ? String(matched.unitsPerPack) : ''
       );
@@ -532,6 +602,29 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         matched.bulkCost && matched.bulkCost > 0 ? toInputDec(matched.bulkCost, 2) : ''
       );
       setShowBulkConfig(Boolean(matched.unitsPerBulk && matched.unitsPerBulk > 1));
+      const mre = Boolean(matched.microRetailEnabled && matched.unitsPerPack && matched.unitsPerPack > 1);
+      setMicroRetailEnabled(mre);
+      const bd = mre ? computeMicroRetailStockBreakdown(matched) : null;
+      setOpenPackUnitsStr(
+        bd && bd.looseUnits > 0
+          ? String(bd.looseUnits)
+          : matched.openPackUnits && matched.openPackUnits > 0
+          ? String(matched.openPackUnits)
+          : ''
+      );
+      setBrazoNameStr(matched.brazoName || 'Brazo');
+      setPacksPerBrazoStr(
+        matched.packsPerBrazo && matched.packsPerBrazo > 1 ? String(matched.packsPerBrazo) : ''
+      );
+      setBrazoPriceStr(
+        matched.brazoPrice && matched.brazoPrice > 0 ? toInputDec(matched.brazoPrice, 2) : ''
+      );
+      setBrazosPerBultoStr(
+        matched.brazosPerBulto && matched.brazosPerBulto > 1 ? String(matched.brazosPerBulto) : ''
+      );
+      setBulkSalePriceStr(
+        matched.bulkSalePrice && matched.bulkSalePrice > 0 ? toInputDec(matched.bulkSalePrice, 2) : ''
+      );
       if (mode === 'single' && matched.costPrice > 0) {
         setCostStr(toInputDec(fromUsdToCostInput(matched.costPrice, costCurrency), 2));
       } else {
@@ -748,8 +841,30 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     const parsedPackPrice = Math.max(0, parseNum(packPriceStr));
     const parsedWholesale = Math.max(0, parseNum(wholesaleStr));
     // BLOCK: INVENTORY_BULK_CONFIG
-    const parsedBulkUnits = Math.max(0, parseNum(unitsPerBulkStr));
     const parsedBulkCost = Math.max(0, parseNum(bulkCostStr));
+    // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+    const parsedPacksPerBrazo = Math.max(0, Math.round(parseNum(packsPerBrazoStr)));
+    const parsedBrazoPrice = Math.max(0, parseNum(brazoPriceStr));
+    const parsedBrazosPerBulto = Math.max(0, Math.round(parseNum(brazosPerBultoStr)));
+    const parsedBulkSalePrice = Math.max(0, parseNum(bulkSalePriceStr));
+    const parsedOpenPackUnits = Math.max(0, parseNum(openPackUnitsStr));
+    const computedBulkUnitsFromHierarchy =
+      microRetailEnabled && parsedPackUnits > 1 && parsedPacksPerBrazo > 1 && parsedBrazosPerBulto > 1
+        ? parsedPackUnits * parsedPacksPerBrazo * parsedBrazosPerBulto
+        : 0;
+    const parsedBulkUnits = Math.max(
+      0,
+      parseNum(unitsPerBulkStr) || computedBulkUnitsFromHierarchy
+    );
+    const cleanQuickCode = normalizeQuickCode(quickCodeStr);
+
+    if (microRetailEnabled && parsedPackUnits <= 1) {
+      onToast(
+        'error',
+        'Indica cuántas unidades trae cada cajetilla o paquete (mayor a 1) para activar la venta detallada.'
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -758,17 +873,40 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         category,
         newName,
         barcode: barcodeStr.trim(),
+        quickCode: cleanQuickCode,
         quantityToAdd: q,
         unit,
         salePrice,
         unitCost,
         wholesalePrice: parsedWholesale > 0 ? parsedWholesale : 0,
-        packName: parsedPackUnits > 1 ? packNameStr.trim() || 'Caja' : '',
+        packName: parsedPackUnits > 1 ? packNameStr.trim() || (microRetailEnabled ? 'Cajetilla' : 'Caja') : '',
         unitsPerPack: parsedPackUnits > 1 ? parsedPackUnits : 0,
         packPrice: parsedPackUnits > 1 && parsedPackPrice > 0 ? parsedPackPrice : 0,
         bulkUnitName: parsedBulkUnits > 1 ? bulkUnitNameStr.trim() || 'Bulto' : '',
         unitsPerBulk: parsedBulkUnits > 1 ? parsedBulkUnits : 0,
         bulkCost: parsedBulkUnits > 1 && parsedBulkCost > 0 ? parsedBulkCost : 0,
+        microRetailEnabled: Boolean(microRetailEnabled && parsedPackUnits > 1),
+        openPackUnits: microRetailEnabled && parsedPackUnits > 1 ? parsedOpenPackUnits : 0,
+        brazoName:
+          microRetailEnabled && parsedPackUnits > 1 && parsedPacksPerBrazo > 1
+            ? brazoNameStr.trim() || 'Brazo'
+            : '',
+        packsPerBrazo:
+          microRetailEnabled && parsedPackUnits > 1 && parsedPacksPerBrazo > 1
+            ? parsedPacksPerBrazo
+            : 0,
+        brazoPrice:
+          microRetailEnabled && parsedPackUnits > 1 && parsedPacksPerBrazo > 1 && parsedBrazoPrice > 0
+            ? parsedBrazoPrice
+            : 0,
+        brazosPerBulto:
+          microRetailEnabled && parsedPackUnits > 1 && parsedPacksPerBrazo > 1 && parsedBrazosPerBulto > 1
+            ? parsedBrazosPerBulto
+            : 0,
+        bulkSalePrice:
+          microRetailEnabled && parsedPackUnits > 1 && parsedBulkSalePrice > 0
+            ? parsedBulkSalePrice
+            : 0,
         imageData: imageDataStr,
         imageUrl: imageUrlStr,
         expirationDate: expirationDateStr.trim(),
@@ -779,6 +917,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       });
       setNewName('');
       setBarcodeStr('');
+      setQuickCodeStr('');
       setBultosStr('');
       setXbultoStr('');
       setQtyStr('');
@@ -800,6 +939,13 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
       setUnitsPerBulkStr('');
       setBulkCostStr('');
       setShowBulkConfig(false);
+      setMicroRetailEnabled(false);
+      setOpenPackUnitsStr('');
+      setBrazoNameStr('Brazo');
+      setPacksPerBrazoStr('');
+      setBrazoPriceStr('');
+      setBrazosPerBultoStr('');
+      setBulkSalePriceStr('');
       setRecordAsExpense(false);
       setSelectedId('new');
     } catch {
@@ -859,7 +1005,6 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
   );
 
   const filteredList = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return sortedInventory.filter((x) => {
       if (catFilter !== 'Todos' && x.category !== catFilter) return false;
       if (lowStockOnly && x.quantity > 3) return false;
@@ -869,12 +1014,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         if (d === null || d > 14) return false;
       }
       if (deadStockOnly && !deadStockById.has(x.id)) return false;
-      if (
-        term &&
-        !x.name.toLowerCase().includes(term) &&
-        !x.category.toLowerCase().includes(term) &&
-        !(x.barcode || '').toLowerCase().includes(term)
-      ) {
+      if (!matchesProductSearchQuery(x, search)) {
         return false;
       }
       return true;
@@ -957,14 +1097,12 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
     const expDays = getExpirationDays(activeExpDate);
     const tierMeta = item.qualityTier ? QUALITY_TIER_META[item.qualityTier] : null;
     const deadEntry = deadStockById.get(item.id);
-    const packBreakdown = formatPackBreakdown(
-      item.quantity,
-      item.unit,
-      item.unitsPerPack,
-      item.packName
-    );
+    const microBd = computeMicroRetailStockBreakdown(item);
+    const packBreakdown = microBd.isFractionable
+      ? microBd.summaryBadgeEs
+      : formatPackBreakdown(item.quantity, item.unit, item.unitsPerPack, item.packName);
     return (
-      <div key={item.id} className="py-3 flex items-center justify-between gap-2.5">
+      <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="min-w-0 flex-1 flex items-start gap-2.5">
           {isAdmin ? (
             <button
@@ -984,6 +1122,21 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <p className="text-sm font-semibold text-slate-900 truncate">{item.name}</p>
+              {item.quickCode && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-mono-num font-bold">
+                  {item.quickCode}
+                </span>
+              )}
+              {microBd.isLastPackOpen && (
+                <span
+                  title="No quedan cajetillas o paquetes sellados"
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold"
+                >
+                  <span>
+                    Última {microBd.packName.toLowerCase()} abierta ({formatNum(microBd.looseUnits, 0)} unid.)
+                  </span>
+                </span>
+              )}
               {tierMeta && (
                 <span
                   className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold ${tierMeta.badgeClass}`}
@@ -1126,6 +1279,26 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   </span>
                 </>
               )}
+              {item.microRetailEnabled &&
+                item.packsPerBrazo &&
+                item.packsPerBrazo > 1 &&
+                item.brazoPrice &&
+                item.brazoPrice > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-violet-700 font-semibold">
+                      {item.brazoName || 'Brazo'} ({item.packsPerBrazo}): {formatUsd(item.brazoPrice)}
+                    </span>
+                  </>
+                )}
+              {item.microRetailEnabled && item.bulkSalePrice && item.bulkSalePrice > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-teal-700 font-semibold">
+                    {item.bulkUnitName || 'Bulto'}: {formatUsd(item.bulkSalePrice)}
+                  </span>
+                </>
+              )}
               {isAdmin && item.unitsPerBulk && item.unitsPerBulk > 1 && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -1148,8 +1321,8 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="text-right font-mono-num mr-1">
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 pl-10 sm:pl-0">
+          <div className="text-left sm:text-right font-mono-num mr-1">
             <span
               className={`text-xs font-bold ${
                 isNeg ? 'text-red-600' : isLow ? 'text-amber-600' : 'text-blue-700'
@@ -1158,7 +1331,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
               {formatQtyWithUnit(item.quantity, item.unit)}
             </span>
             {packBreakdown && (
-              <p className="text-[10px] text-slate-500 font-medium">{packBreakdown}</p>
+              <p className="text-[10px] text-slate-600 font-semibold">{packBreakdown}</p>
             )}
             {isNeg ? (
               <p className="text-[10px] font-semibold text-red-600">Por descontar</p>
@@ -1486,7 +1659,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   }}
                   maxLength={64}
                   placeholder="Escanea o escribe el código…"
-                  className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <button
                   type="button"
@@ -1498,6 +1671,21 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   <span>Escanear</span>
                 </button>
               </div>
+            </div>
+
+            {/* // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY */}
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Código corto / Alias para productos sin barras (opcional)
+              </label>
+              <input
+                type="text"
+                value={quickCodeStr}
+                onChange={(e) => setQuickCodeStr(e.target.value.toUpperCase())}
+                maxLength={32}
+                placeholder="Ej. CIG-CON, CAR-FRE, CHUP-1"
+                className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
             </div>
 
             <div className="space-y-1">
@@ -1576,44 +1764,109 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
               </div>
             </div>
 
-            {/* Optional Multi-Unit Packaging Configuration */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => setShowPackConfig((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-800"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Empaque / Venta por Caja o Bulto (opcional)</span>
-                </span>
-                <span className="text-[11px] text-blue-700">
-                  {showPackConfig ? 'Ocultar' : unitsPerPackStr ? 'Editar' : 'Configurar'}
-                </span>
-              </button>
+            {/* // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY */}
+            <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={microRetailEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setMicroRetailEnabled(checked);
+                    if (checked) {
+                      setShowPackConfig(true);
+                      if (!packNameStr || packNameStr === 'Caja') {
+                        setPackNameStr('Cajetilla');
+                      }
+                      setUnit('Unid.');
+                    }
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-violet-300 text-violet-600 focus:ring-violet-600 shrink-0"
+                />
+                <div className="min-w-0">
+                  <span className="block text-xs font-bold text-slate-900">
+                    Activar venta detallada por unidad (Cajetilla / Paquete / Brazo / Bulto)
+                  </span>
+                  <span className="block text-[11px] text-slate-600">
+                    Ideal para cigarros sueltos, caramelos, chupetas o galletas: descuenta primero del paquete abierto y abre uno nuevo automáticamente.
+                  </span>
+                </div>
+              </label>
 
-              {showPackConfig && (
-                <div className="space-y-2 pt-1">
+              {microRetailEnabled && (
+                <div className="space-y-2.5 pt-1 border-t border-violet-200/80">
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold text-violet-800 uppercase tracking-wide">
+                      Plantillas rápidas
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MICRO_RETAIL_PRESETS.map((preset: MicroRetailPreset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setShowPackConfig(true);
+                            setPackNameStr(preset.packName);
+                            setUnitsPerPackStr(String(preset.unitsPerPack));
+                            setUnit('Unid.');
+                            if (preset.packsPerBrazo > 1) {
+                              setBrazoNameStr(preset.brazoName);
+                              setPacksPerBrazoStr(String(preset.packsPerBrazo));
+                              setBrazosPerBultoStr(
+                                preset.brazosPerBulto > 1 ? String(preset.brazosPerBulto) : ''
+                              );
+                              const totalPerBulk =
+                                preset.unitsPerPack *
+                                preset.packsPerBrazo *
+                                (preset.brazosPerBulto > 1 ? preset.brazosPerBulto : 1);
+                              setBulkUnitNameStr(preset.bulkUnitName);
+                              setUnitsPerBulkStr(String(totalPerBulk));
+                            } else {
+                              setPacksPerBrazoStr('');
+                              setBrazosPerBultoStr('');
+                              if (preset.packsPerBultoDirect && preset.packsPerBultoDirect > 1) {
+                                setBulkUnitNameStr(preset.bulkUnitName);
+                                setUnitsPerBulkStr(
+                                  String(preset.unitsPerPack * preset.packsPerBultoDirect)
+                                );
+                              }
+                            }
+                            onToast('info', `Plantilla aplicada: ${preset.label}`);
+                          }}
+                          className="px-2 py-1 rounded-lg border border-violet-200 bg-white text-[11px] font-semibold text-violet-800 hover:bg-violet-100 transition-colors"
+                        >
+                          {preset.id === 'cigarros'
+                            ? 'Cigarros'
+                            : preset.id === 'caramelos'
+                            ? 'Caramelos'
+                            : preset.id === 'chupetas'
+                            ? 'Chupetas'
+                            : 'Galletas'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-12 gap-2">
-                    <div className="col-span-5 space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        Nombre empaque
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Nivel 2 (Empaque)
                       </label>
                       <select
                         value={packNameStr}
                         onChange={(e) => setPackNameStr(e.target.value)}
-                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
                       >
-                        <option value="Caja">Caja</option>
-                        <option value="Bulto">Bulto</option>
-                        <option value="Saco">Saco</option>
-                        <option value="Fardo">Fardo</option>
+                        <option value="Cajetilla">Cajetilla</option>
                         <option value="Paquete">Paquete</option>
+                        <option value="Caja">Caja</option>
+                        <option value="Display">Display</option>
+                        <option value="Bolsa">Bolsa</option>
                       </select>
                     </div>
-                    <div className="col-span-3 space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
-                        {unit} / {packNameStr}
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Unid. / {packNameStr}
                       </label>
                       <input
                         type="text"
@@ -1621,11 +1874,11 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                         value={unitsPerPackStr}
                         onChange={(e) => setUnitsPerPackStr(e.target.value)}
                         placeholder="Ej. 20"
-                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
                       />
                     </div>
                     <div className="col-span-4 space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label className="block text-[10px] font-semibold text-slate-600">
                         Precio {packNameStr} ($)
                       </label>
                       <input
@@ -1633,27 +1886,227 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                         inputMode="decimal"
                         value={packPriceStr}
                         onChange={(e) => setPackPriceStr(e.target.value)}
-                        placeholder="Opcional $"
-                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        placeholder="Ej. 4.50"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
                       />
                     </div>
                   </div>
-                  {parseNum(xbultoStr) > 1 && parseNum(unitsPerPackStr) !== parseNum(xbultoStr) && (
-                    <button
-                      type="button"
-                      onClick={() => setUnitsPerPackStr(xbultoStr)}
-                      className="text-[11px] font-semibold text-blue-700 hover:underline"
-                    >
-                      Usar {xbultoStr} {unit} del campo superior
-                    </button>
-                  )}
-              <p className="text-[11px] text-slate-500">
-                    Activa botones de venta rápida en Caja: <strong>1 {unit}</strong>,{' '}
-                    <strong>½ {packNameStr}</strong> y <strong>1 {packNameStr}</strong>.
-                  </p>
+
+                  <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Nivel 3 (opc.)
+                      </label>
+                      <select
+                        value={brazoNameStr}
+                        onChange={(e) => setBrazoNameStr(e.target.value)}
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      >
+                        <option value="Brazo">Brazo</option>
+                        <option value="Display">Display</option>
+                        <option value="Cartón">Cartón</option>
+                        <option value="Tira">Tira</option>
+                      </select>
+                    </div>
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        {pluralizeMicroRetailLabel(packNameStr, 2)} / {brazoNameStr}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={packsPerBrazoStr}
+                        onChange={(e) => setPacksPerBrazoStr(e.target.value)}
+                        placeholder="Ej. 10"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      />
+                    </div>
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Precio {brazoNameStr} ($)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={brazoPriceStr}
+                        onChange={(e) => setBrazoPriceStr(e.target.value)}
+                        placeholder="Opcional $"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Nivel 4 (opc.)
+                      </label>
+                      <select
+                        value={bulkUnitNameStr}
+                        onChange={(e) => setBulkUnitNameStr(e.target.value)}
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      >
+                        <option value="Bulto">Bulto</option>
+                        <option value="Caja">Caja</option>
+                        <option value="Saco">Saco</option>
+                        <option value="Fardo">Fardo</option>
+                      </select>
+                    </div>
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        {parseNum(packsPerBrazoStr) > 1
+                          ? `${pluralizeMicroRetailLabel(brazoNameStr, 2)} / ${bulkUnitNameStr}`
+                          : `Unid. / ${bulkUnitNameStr}`}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={parseNum(packsPerBrazoStr) > 1 ? brazosPerBultoStr : unitsPerBulkStr}
+                        onChange={(e) => {
+                          if (parseNum(packsPerBrazoStr) > 1) {
+                            setBrazosPerBultoStr(e.target.value);
+                            const upp = parseNum(unitsPerPackStr);
+                            const ppb = parseNum(packsPerBrazoStr);
+                            const bpb = parseNum(e.target.value);
+                            if (upp > 1 && ppb > 1 && bpb > 1) {
+                              setUnitsPerBulkStr(String(Math.round(upp * ppb * bpb)));
+                            }
+                          } else {
+                            setUnitsPerBulkStr(e.target.value);
+                          }
+                        }}
+                        placeholder={parseNum(packsPerBrazoStr) > 1 ? 'Ej. 10' : 'Ej. 600'}
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      />
+                    </div>
+                    <div className="col-span-4 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Venta {bulkUnitNameStr} ($)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={bulkSalePriceStr}
+                        onChange={(e) => setBulkSalePriceStr(e.target.value)}
+                        placeholder="Opcional $"
+                        className="w-full min-h-[38px] px-2 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-7 space-y-1">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Unidades sueltas en {packNameStr.toLowerCase()} abierto (opc.)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={openPackUnitsStr}
+                        onChange={(e) => setOpenPackUnitsStr(e.target.value)}
+                        placeholder="Ej. 14 sueltas"
+                        className="w-full min-h-[38px] px-2.5 py-1 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      />
+                    </div>
+                    <div className="col-span-5 text-[10px] text-violet-900 font-mono-num pb-1">
+                      {parseNum(unitsPerPackStr) > 1 && (
+                        <span>
+                          1 {packNameStr} = {formatNum(parseNum(unitsPerPackStr), 0)} u
+                          {parseNum(packsPerBrazoStr) > 1
+                            ? ` · 1 ${brazoNameStr} = ${formatNum(
+                                parseNum(unitsPerPackStr) * parseNum(packsPerBrazoStr),
+                                0
+                              )} u`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
+
+            {/* Optional Multi-Unit Packaging Configuration */}
+            {!microRetailEnabled && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowPackConfig((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-800"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Empaque / Venta por Caja o Bulto (opcional)</span>
+                  </span>
+                  <span className="text-[11px] text-blue-700">
+                    {showPackConfig ? 'Ocultar' : unitsPerPackStr ? 'Editar' : 'Configurar'}
+                  </span>
+                </button>
+
+                {showPackConfig && (
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-12 gap-2">
+                      <div className="col-span-5 space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Nombre empaque
+                        </label>
+                        <select
+                          value={packNameStr}
+                          onChange={(e) => setPackNameStr(e.target.value)}
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                          <option value="Caja">Caja</option>
+                          <option value="Cajetilla">Cajetilla</option>
+                          <option value="Bulto">Bulto</option>
+                          <option value="Saco">Saco</option>
+                          <option value="Fardo">Fardo</option>
+                          <option value="Paquete">Paquete</option>
+                        </select>
+                      </div>
+                      <div className="col-span-3 space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          {unit} / {packNameStr}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={unitsPerPackStr}
+                          onChange={(e) => setUnitsPerPackStr(e.target.value)}
+                          placeholder="Ej. 20"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                      </div>
+                      <div className="col-span-4 space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Precio {packNameStr} ($)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={packPriceStr}
+                          onChange={(e) => setPackPriceStr(e.target.value)}
+                          placeholder="Opcional $"
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                      </div>
+                    </div>
+                    {parseNum(xbultoStr) > 1 && parseNum(unitsPerPackStr) !== parseNum(xbultoStr) && (
+                      <button
+                        type="button"
+                        onClick={() => setUnitsPerPackStr(xbultoStr)}
+                        className="text-[11px] font-semibold text-blue-700 hover:underline"
+                      >
+                        Usar {xbultoStr} {unit} del campo superior
+                      </button>
+                    )}
+                    <p className="text-[11px] text-slate-500">
+                      Activa botones de venta rápida en Caja: <strong>1 {unit}</strong>,{' '}
+                      <strong>½ {packNameStr}</strong> y <strong>1 {packNameStr}</strong>.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* // BLOCK: INVENTORY_BULK_CONFIG */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
@@ -2191,7 +2644,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar nombre o código…"
+                    placeholder="Buscar nombre, código o alias…"
                     className={`w-full min-h-[40px] pl-9 ${search ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
                   />
                   {search && (

@@ -15,6 +15,7 @@ import {
   MessageCircle,
   MessageSquare,
   Minus,
+  Package,
   PauseCircle,
   Percent,
   PlayCircle,
@@ -875,6 +876,9 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                                 )}
                                 {insight.primaryActionKind === 'open_admin_guide' && (
                                   <BookOpen className="w-3.5 h-3.5" />
+                                )}
+                                {insight.primaryActionKind === 'go_to_tab' && (
+                                  <Package className="w-3.5 h-3.5" />
                                 )}
                                 <span>{insight.primaryActionLabel}</span>
                               </button>

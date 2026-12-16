@@ -107,6 +107,14 @@ import {
   PAYMENT_METHODS,
   ResolvedInvoiceData,
 } from '../utils/invoiceUtils';
+// BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+import {
+  computeMicroRetailStockBreakdown,
+  getMicroRetailSellOptions,
+  isMicroRetailItem,
+  matchesProductSearchQuery,
+  MicroRetailPresentationKind,
+} from '../utils/microRetailEngine';
 import { BarcodeScannerModal, BatchScannedLine } from './BarcodeScannerModal';
 import { MascotAssistantBanner } from './blocks/Block1BrandingEngine';
 import {
@@ -298,6 +306,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const [customName, setCustomName] = useState('');
   const [qtyStr, setQtyStr] = useState('1');
   const [priceStr, setPriceStr] = useState('');
+  const [selectedPresentation, setSelectedPresentation] = useState<MicroRetailPresentationKind>('unit');
   const [txType, setTxType] = useState<TransactionType>('income');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -390,27 +399,15 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const sortedInventory = useMemo(() => sortInventoryByCategoryAndName(inventory), [inventory]);
 
   const quickFilteredInventory = useMemo(() => {
-    const q = prodSearch.trim().toLowerCase();
-    if (!q) return [];
+    if (!prodSearch.trim()) return [];
     return sortedInventory
-      .filter(
-        (x) =>
-          x.name.toLowerCase().includes(q) ||
-          x.category.toLowerCase().includes(q) ||
-          (x.barcode || '').toLowerCase().includes(q)
-      )
+      .filter((x) => matchesProductSearchQuery(x, prodSearch))
       .slice(0, 8);
   }, [sortedInventory, prodSearch]);
 
   const dropdownFilteredInventory = useMemo(() => {
-    const q = dropdownFilter.trim().toLowerCase();
-    if (!q) return sortedInventory;
-    return sortedInventory.filter(
-      (x) =>
-        x.name.toLowerCase().includes(q) ||
-        x.category.toLowerCase().includes(q) ||
-        (x.barcode || '').toLowerCase().includes(q)
-    );
+    if (!dropdownFilter.trim()) return sortedInventory;
+    return sortedInventory.filter((x) => matchesProductSearchQuery(x, dropdownFilter));
   }, [sortedInventory, dropdownFilter]);
 
   const bestSellerItems = useMemo(() => {
@@ -458,6 +455,22 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     }
     return item.salePrice;
   };
+
+  const formatUnitPriceInput = (p: number): string => {
+    if (!(p > 0)) return '';
+    const hasSubCent = Math.abs(p * 100 - Math.round(p * 100)) > 1e-4;
+    return formatNum(p, hasSubCent ? 4 : 2);
+  };
+
+  const selectedMicroBreakdown = useMemo(
+    () => (selectedProductObj ? computeMicroRetailStockBreakdown(selectedProductObj) : null),
+    [selectedProductObj]
+  );
+
+  const selectedMicroSellOptions = useMemo(
+    () => (selectedProductObj ? getMicroRetailSellOptions(selectedProductObj, priceTier) : []),
+    [selectedProductObj, priceTier]
+  );
 
   const parsedQty = parseMathQty(qtyStr);
   const parsedPrice = parseNum(priceStr);
@@ -677,6 +690,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
 
   const handleSelectProduct = (val: string) => {
     setSelectedProd(val);
+    setSelectedPresentation('unit');
     setProdDropdownOpen(false);
     setDropdownFilter('');
     setScaleMode('weight');
@@ -684,7 +698,10 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     const found = sortedInventory.find((x) => x.id === val);
     if (found) {
       const p = resolveEffectiveUnitPrice(found);
-      setPriceStr(p > 0 ? formatNum(p, 2) : '');
+      setPriceStr(formatUnitPriceInput(p));
+      if (isMicroRetailItem(found)) {
+        setQtyStr('1');
+      }
     } else if (val !== 'c' && val !== 'unk') {
       setPriceStr('');
     }
@@ -791,13 +808,100 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     }
   };
 
+  // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY
+  const handleQuickAddMicroOption = (params: {
+    item: InventoryItem;
+    units: number;
+    totalOptionPriceUsd: number;
+    presentationLabel: string;
+    preferSealed: boolean;
+  }) => {
+    const { item, units, totalOptionPriceUsd, presentationLabel, preferSealed } = params;
+    const cleanUnits = Math.max(0.001, +units.toFixed(3));
+    const unitPrice = +(totalOptionPriceUsd / cleanUnits).toFixed(4);
+    const isWholesale =
+      priceTier === 'wholesale' && Boolean(item.wholesalePrice && item.wholesalePrice > 0);
+    const tierTag = isWholesale ? ' [Mayor]' : '';
+    const presTag = presentationLabel ? ` [${presentationLabel}]` : '';
+
+    if (
+      txType === 'income' &&
+      cart.some((l) => l.comboComponents && l.comboComponents.length > 0)
+    ) {
+      const stockCheck = validateCartAndComboStock({
+        existingLines: cart,
+        incomingSingleProductId: item.id,
+        incomingSingleQty: cleanUnits,
+        inventory: sortedInventory,
+      });
+      if (!stockCheck.ok) {
+        onToast('error', formatShortageErrorMessage(stockCheck.shortages));
+        return;
+      }
+    }
+
+    setCart((prev) => {
+      const idx = prev.findIndex(
+        (l) =>
+          l.productId === item.id &&
+          Boolean(l.preferSealedDeduction) === preferSealed &&
+          Math.abs(l.unitPrice - unitPrice) < 0.0001
+      );
+      if (idx >= 0) {
+        const cur = prev[idx];
+        const nextQty = +(cur.quantity + cleanUnits).toFixed(3);
+        const qFmt = formatNum(nextQty, unitDecimalPlaces(nextQty, item.unit));
+        const next = [...prev];
+        next[idx] = {
+          ...cur,
+          quantity: nextQty,
+          subtotal: +(cur.subtotal + totalOptionPriceUsd).toFixed(2),
+          description: `${item.name}${tierTag}${presTag} (${qFmt} ${item.unit} x ${formatUsd(cur.unitPrice)})`,
+        };
+        return next;
+      }
+      const qFmt = formatNum(cleanUnits, unitDecimalPlaces(cleanUnits, item.unit));
+      return [
+        ...prev,
+        {
+          productId: item.id,
+          customName: '',
+          description: `${item.name}${tierTag}${presTag} (${qFmt} ${item.unit} x ${formatUsd(unitPrice)})`,
+          quantity: cleanUnits,
+          unitPrice,
+          subtotal: +totalOptionPriceUsd.toFixed(2),
+          unit: item.unit,
+          category: item.category,
+          ...(presentationLabel ? { sellPresentationLabel: presentationLabel } : {}),
+          preferSealedDeduction: preferSealed,
+        },
+      ];
+    });
+    setTxType('income');
+    const qtyText =
+      preferSealed && presentationLabel
+        ? `+1 ${presentationLabel}`
+        : `+${formatNum(cleanUnits, unitDecimalPlaces(cleanUnits, item.unit))} ${item.unit}`;
+    onToast('success', `${qtyText} ${item.name}${tierTag} (${formatUsd(totalOptionPriceUsd)})`);
+  };
+
   const handleQuickAddBestSeller = (item: InventoryItem) => {
     const unitPrice = resolveEffectiveUnitPrice(item);
+    if (isMicroRetailItem(item)) {
+      handleQuickAddMicroOption({
+        item,
+        units: 1,
+        totalOptionPriceUsd: unitPrice,
+        presentationLabel: 'Unid. suelta',
+        preferSealed: false,
+      });
+      return;
+    }
     const isWholesale =
       priceTier === 'wholesale' && Boolean(item.wholesalePrice && item.wholesalePrice > 0);
     const tierTag = isWholesale ? ' [Mayor]' : '';
     setCart((prev) => {
-      const idx = prev.findIndex((l) => l.productId === item.id);
+      const idx = prev.findIndex((l) => l.productId === item.id && !l.preferSealedDeduction);
       if (idx >= 0) {
         const cur = prev[idx];
         const nextQty = +(cur.quantity + 1).toFixed(3);
@@ -929,11 +1033,12 @@ export const CajaTab: React.FC<CajaTabProps> = ({
   const handleSwitchPriceTier = (nextTier: 'retail' | 'wholesale') => {
     setPriceTier(nextTier);
     if (selectedProductObj) {
+      setSelectedPresentation('unit');
       const p =
         nextTier === 'wholesale' && selectedProductObj.wholesalePrice && selectedProductObj.wholesalePrice > 0
           ? selectedProductObj.wholesalePrice
           : selectedProductObj.salePrice;
-      if (p > 0) setPriceStr(formatNum(p, 2));
+      if (p > 0) setPriceStr(formatUnitPriceInput(p));
     }
   };
 
@@ -941,14 +1046,16 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     const clean = rawCode.trim();
     if (!clean) return false;
     const exact = sortedInventory.find(
-      (x) => (x.barcode || '').trim().toLowerCase() === clean.toLowerCase()
+      (x) =>
+        (x.barcode || '').trim().toLowerCase() === clean.toLowerCase() ||
+        (x.quickCode || '').trim().toLowerCase() === clean.toLowerCase()
     );
     if (exact) {
       handleSelectProduct(exact.id);
       setProdSearch('');
       onToast(
         'success',
-        `Escaneado: ${exact.name} (${formatUsd(exact.salePrice)} · Stock ${formatQtyWithUnit(
+        `Detectado: ${exact.name} (${formatUsd(exact.salePrice)} · Stock ${formatQtyWithUnit(
           exact.quantity,
           exact.unit
         )})`
@@ -1043,13 +1150,20 @@ export const CajaTab: React.FC<CajaTabProps> = ({
     const pFmt = formatUsd(effectiveUnitPrice);
     const tierSuffix =
       priceTier === 'wholesale' && selectedProductObj?.wholesalePrice ? ' [Mayor]' : '';
+    const isMicroProd = Boolean(selectedProductObj && isMicroRetailItem(selectedProductObj));
+    const presOption = isMicroProd
+      ? selectedMicroSellOptions.find((o) => o.kind === selectedPresentation) ||
+        selectedMicroSellOptions[0]
+      : undefined;
+    const presLabel = presOption?.shortLabel || '';
+    const presSuffix = presLabel ? ` [${presLabel}]` : '';
     const discSuffix =
       computedDiscountUsd > 0 ? ` [-${formatUsd(computedDiscountUsd)} desc.]` : '';
     let description = '';
     if (selectedProd === 'c' || selectedProd === 'unk') {
       description = `${selectedProd === 'unk' ? '❓ ' : ''}${customName.trim()} (${qFmt} x ${pFmt})${discSuffix}`;
     } else if (selectedProductObj) {
-      description = `${selectedProductObj.name}${tierSuffix} (${qFmt} ${activeUnit} x ${pFmt})${discSuffix}`;
+      description = `${selectedProductObj.name}${tierSuffix}${presSuffix} (${qFmt} ${activeUnit} x ${pFmt})${discSuffix}`;
     }
 
     return {
@@ -1063,12 +1177,15 @@ export const CajaTab: React.FC<CajaTabProps> = ({
       category:
         selectedProductObj?.category ||
         (selectedProd === 'unk' ? 'Fuera de inventario' : 'Otros / Conceptos'),
+      ...(isMicroProd && presLabel ? { sellPresentationLabel: presLabel } : {}),
+      ...(isMicroProd ? { preferSealedDeduction: Boolean(presOption?.preferSealed) } : {}),
     };
   };
 
   const resetLineInputs = () => {
     setProdSearch('');
     setSelectedProd('');
+    setSelectedPresentation('unit');
     setCustomName('');
     setQtyStr('1');
     setPriceStr('');
@@ -2517,6 +2634,93 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   const p = resolveEffectiveUnitPrice(item);
                   const isWholesale =
                     priceTier === 'wholesale' && Boolean(item.wholesalePrice && item.wholesalePrice > 0);
+                  const isMicro = isMicroRetailItem(item);
+                  const packOpts = isMicro ? getMicroRetailSellOptions(item, priceTier) : [];
+                  const packOpt = packOpts.find((o) => o.kind === 'pack');
+                  const microBd = isMicro ? computeMicroRetailStockBreakdown(item) : null;
+
+                  if (isMicro) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="min-w-[148px] max-w-[180px] shrink-0 rounded-xl border theme-option-card p-2 text-left flex flex-col justify-between gap-1.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAddBestSeller(item)}
+                          className="w-full text-left flex items-center gap-2 tap-feedback"
+                        >
+                          <ProductThumbnail item={item} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-semibold text-[var(--text-primary)] truncate leading-tight">
+                              {item.name}
+                            </p>
+                            <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                              <span className="text-[11px] font-bold font-mono-num text-[var(--accent-text)]">
+                                {formatUsd(p)}/u
+                              </span>
+                              {microBd?.isLastPackOpen && (
+                                <span className="px-1 rounded bg-amber-100 text-[9px] font-bold text-amber-800">
+                                  Última abierta
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickAddMicroOption({
+                                item,
+                                units: 1,
+                                totalOptionPriceUsd: p,
+                                presentationLabel: 'Unid. suelta',
+                                preferSealed: false,
+                              })
+                            }
+                            className="flex-1 min-h-[28px] px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 text-[10px] font-bold text-slate-800 tap-feedback"
+                          >
+                            +1 u
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickAddMicroOption({
+                                item,
+                                units: 2,
+                                totalOptionPriceUsd: +(p * 2).toFixed(2),
+                                presentationLabel: 'Unid. suelta',
+                                preferSealed: false,
+                              })
+                            }
+                            className="flex-1 min-h-[28px] px-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 text-[10px] font-bold text-slate-800 tap-feedback"
+                          >
+                            +2 u
+                          </button>
+                          {packOpt && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleQuickAddMicroOption({
+                                  item,
+                                  units: packOpt.unitsPerPresentation,
+                                  totalOptionPriceUsd: packOpt.presentationPriceUsd,
+                                  presentationLabel: packOpt.shortLabel,
+                                  preferSealed: true,
+                                })
+                              }
+                              title={`Sumar 1 ${packOpt.shortLabel} (${formatUsd(packOpt.presentationPriceUsd)})`}
+                              className="flex-1 min-h-[28px] px-1.5 rounded-lg bg-violet-100 hover:bg-violet-200 text-[10px] font-bold text-violet-900 truncate tap-feedback"
+                            >
+                              +1 {packOpt.shortLabel.slice(0, 4)}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <button
                       key={item.id}
@@ -2663,10 +2867,11 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   onChange={(e) => setProdSearch(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && prodSearch.trim()) {
+                      const cleanSearch = prodSearch.trim().toLowerCase();
                       const exactBarcode = sortedInventory.find(
                         (x) =>
-                          (x.barcode || '').trim().toLowerCase() ===
-                          prodSearch.trim().toLowerCase()
+                          (x.barcode || '').trim().toLowerCase() === cleanSearch ||
+                          (x.quickCode || '').trim().toLowerCase() === cleanSearch
                       );
                       if (exactBarcode) {
                         e.preventDefault();
@@ -2674,7 +2879,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       }
                     }
                   }}
-                  placeholder="Buscar nombre, código o dicta por voz…"
+                  placeholder="Buscar nombre, código corto o dicta…"
                   className={`w-full min-h-[44px] pl-9 ${prodSearch ? 'pr-8' : 'pr-3'} py-2 rounded-xl border theme-input text-xs sm:text-sm`}
                 />
                 {prodSearch && (
@@ -2714,6 +2919,9 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {quickFilteredInventory.map((item) => {
                       const isLow = item.quantity <= 3;
+                      const microBd = isMicroRetailItem(item)
+                        ? computeMicroRetailStockBreakdown(item)
+                        : null;
                       return (
                         <button
                           key={item.id}
@@ -2730,6 +2938,11 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                               <p className="text-xs font-semibold text-slate-900 truncate">
                                 {item.name}
                               </p>
+                              {item.quickCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[9px] font-mono-num font-bold">
+                                  {item.quickCode}
+                                </span>
+                              )}
                               {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
                               {item.promoActive && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">
@@ -2740,7 +2953,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                             <p className="text-[11px] font-mono-num text-slate-500 truncate">
                               {item.category} ·{' '}
                               <span className={isLow ? 'text-amber-600 font-semibold' : ''}>
-                                {formatQtyWithUnit(item.quantity, item.unit)}
+                                {microBd?.summaryBadgeEs || formatQtyWithUnit(item.quantity, item.unit)}
                               </span>
                             </p>
                           </div>
@@ -2877,6 +3090,9 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                     {dropdownFilteredInventory.map((x) => {
                       const isSel = selectedProd === x.id;
                       const isLow = x.quantity <= 3;
+                      const microBd = isMicroRetailItem(x)
+                        ? computeMicroRetailStockBreakdown(x)
+                        : null;
                       return (
                         <button
                           key={x.id}
@@ -2896,6 +3112,11 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                               <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                                 {x.name}
                               </p>
+                              {x.quickCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[9px] font-mono-num font-bold">
+                                  {x.quickCode}
+                                </span>
+                              )}
                               {/* // BLOCK: SMART_ADMIN_PROMO_ACTIONS */}
                               {x.promoActive && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">
@@ -2914,7 +3135,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                                     : ''
                                 }
                               >
-                                {formatQtyWithUnit(x.quantity, x.unit)}
+                                {microBd?.summaryBadgeEs || formatQtyWithUnit(x.quantity, x.unit)}
                               </span>
                             </p>
                           </div>
@@ -2993,7 +3214,122 @@ export const CajaTab: React.FC<CajaTabProps> = ({
             />
           )}
 
+          {/* // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY */}
+          {selectedProductObj && isMicroRetailItem(selectedProductObj) && selectedMicroBreakdown && (
+            <div className="rounded-xl bg-violet-50/80 border border-violet-200 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                <span className="font-bold text-violet-900">
+                  Venta Fraccionada / Presentación
+                </span>
+                <span className="font-mono-num text-violet-800 font-semibold">
+                  {selectedMicroBreakdown.summaryBadgeEs ||
+                    formatQtyWithUnit(selectedProductObj.quantity, selectedProductObj.unit)}
+                </span>
+              </div>
+
+              {selectedMicroBreakdown.isLastPackOpen && (
+                <p className="text-[11px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1">
+                  Última {selectedMicroBreakdown.packName.toLowerCase()} abierta:{' '}
+                  {formatNum(selectedMicroBreakdown.looseUnits, 0)} unid. disponibles (0 selladas).
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {selectedMicroSellOptions.map((opt) => {
+                  const active = selectedPresentation === opt.kind;
+                  return (
+                    <button
+                      key={opt.kind}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPresentation(opt.kind);
+                        setQtyStr(String(opt.unitsPerPresentation));
+                        setPriceStr(formatUnitPriceInput(opt.effectiveUnitPriceUsd));
+                      }}
+                      className={`min-h-[44px] px-2 py-1.5 rounded-lg border text-left transition-colors tap-feedback ${
+                        active
+                          ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
+                          : 'border-violet-200 bg-white text-slate-800 hover:bg-violet-100/70'
+                      }`}
+                    >
+                      <span className="block text-[11px] font-bold truncate">{opt.shortLabel}</span>
+                      <span
+                        className={`block text-[10px] font-mono-num ${
+                          active ? 'text-violet-100' : 'text-violet-700 font-semibold'
+                        }`}
+                      >
+                        {formatUsd(opt.presentationPriceUsd)}
+                        {opt.unitsPerPresentation > 1
+                          ? ` (${formatNum(opt.unitsPerPresentation, 0)}u)`
+                          : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] font-semibold text-violet-800">
+                  Sumar directo a factura:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unitOpt = selectedMicroSellOptions[0];
+                    handleQuickAddMicroOption({
+                      item: selectedProductObj,
+                      units: 1,
+                      totalOptionPriceUsd: unitOpt.presentationPriceUsd,
+                      presentationLabel: unitOpt.shortLabel,
+                      preferSealed: false,
+                    });
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-[11px] font-bold text-violet-900 hover:bg-violet-100 tap-feedback"
+                >
+                  +1 Unid.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unitOpt = selectedMicroSellOptions[0];
+                    handleQuickAddMicroOption({
+                      item: selectedProductObj,
+                      units: 2,
+                      totalOptionPriceUsd: +(unitOpt.presentationPriceUsd * 2).toFixed(2),
+                      presentationLabel: unitOpt.shortLabel,
+                      preferSealed: false,
+                    });
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-[11px] font-bold text-violet-900 hover:bg-violet-100 tap-feedback"
+                >
+                  +2 Unid.
+                </button>
+                {selectedMicroSellOptions.find((o) => o.kind === 'pack') && (() => {
+                  const packOpt = selectedMicroSellOptions.find((o) => o.kind === 'pack')!;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleQuickAddMicroOption({
+                          item: selectedProductObj,
+                          units: packOpt.unitsPerPresentation,
+                          totalOptionPriceUsd: packOpt.presentationPriceUsd,
+                          presentationLabel: packOpt.shortLabel,
+                          preferSealed: true,
+                        })
+                      }
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-violet-700 text-white text-[11px] font-bold hover:bg-violet-800 tap-feedback"
+                    >
+                      +1 {packOpt.shortLabel} ({formatUsd(packOpt.presentationPriceUsd)})
+                    </button>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
           {selectedProductObj &&
+            !isMicroRetailItem(selectedProductObj) &&
             selectedProductObj.unitsPerPack &&
             selectedProductObj.unitsPerPack > 1 && (() => {
               const packLabel = selectedProductObj.packName || 'Caja';
@@ -3023,7 +3359,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       type="button"
                       onClick={() => {
                         setQtyStr('1');
-                        if (unitRetPrice > 0) setPriceStr(formatNum(unitRetPrice, 2));
+                        if (unitRetPrice > 0) setPriceStr(formatUnitPriceInput(unitRetPrice));
                       }}
                       className="min-h-[42px] px-2 py-1 rounded-lg border theme-btn-outline text-xs font-semibold tap-feedback"
                     >
@@ -3033,7 +3369,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       type="button"
                       onClick={() => {
                         setQtyStr(String(halfQty));
-                        if (packUnitPrice > 0) setPriceStr(formatNum(packUnitPrice, 2));
+                        if (packUnitPrice > 0) setPriceStr(formatUnitPriceInput(packUnitPrice));
                       }}
                       className="min-h-[42px] px-2 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-xs font-semibold text-blue-800 tap-feedback"
                     >
@@ -3043,7 +3379,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       type="button"
                       onClick={() => {
                         setQtyStr(String(upp));
-                        if (packUnitPrice > 0) setPriceStr(formatNum(packUnitPrice, 2));
+                        if (packUnitPrice > 0) setPriceStr(formatUnitPriceInput(packUnitPrice));
                       }}
                       className="min-h-[42px] px-2 py-1 rounded-lg theme-btn-primary text-xs font-semibold tap-feedback"
                     >

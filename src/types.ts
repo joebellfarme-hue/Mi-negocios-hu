@@ -335,6 +335,15 @@ export interface InventoryItem {
   originalSalePrice?: number;
   restockPaused?: boolean;
   restockPausedAtTs?: number;
+  // BLOCK: MICRO_RETAIL_PACK_ENGINE
+  microRetailEnabled?: boolean;
+  openPackUnits?: number;
+  brazoName?: string;
+  packsPerBrazo?: number;
+  brazoPrice?: number;
+  brazosPerBulto?: number;
+  bulkSalePrice?: number;
+  quickCode?: string;
 }
 
 export interface RouteLoadoutItem {
@@ -620,6 +629,9 @@ export interface CartLine {
   comboId?: string;
   comboCategory?: MealComboCategory;
   comboComponents?: MealComboComponent[];
+  // BLOCK: MICRO_RETAIL_PACK_ENGINE
+  sellPresentationLabel?: string;
+  preferSealedDeduction?: boolean;
 }
 
 export interface ToastMessage {
@@ -707,7 +719,8 @@ export type SmartAdminInsightType =
   | 'restock_capital'
   | 'slow_stock'
   | 'habit_adaptation'
-  | 'admin_advice';
+  | 'admin_advice'
+  | 'micro_retail_alert';
 
 export type SmartAdminActionKind =
   | 'create_combo'

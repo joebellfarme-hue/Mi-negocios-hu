@@ -144,6 +144,8 @@ import {
   encodeStorefrontSettings,
   parseStorefrontSettings,
 } from './utils/block5Logic';
+// BLOCK: MICRO_RETAIL_PACK_ENGINE
+import { deductMicroRetailStock, normalizeQuickCode } from './utils/microRetailEngine';
 import {
   computeDrawerExpectation,
   encodeInvoiceMetadata,
@@ -1047,6 +1049,29 @@ export default function App() {
               : {}),
             ...(typeof d.bulkCost === 'number' && d.bulkCost > 0
               ? { bulkCost: d.bulkCost }
+              : {}),
+            // BLOCK: MICRO_RETAIL_PACK_ENGINE
+            ...(typeof d.quickCode === 'string' && d.quickCode
+              ? { quickCode: d.quickCode }
+              : {}),
+            ...(d.microRetailEnabled ? { microRetailEnabled: true } : {}),
+            ...(typeof d.openPackUnits === 'number' && d.openPackUnits > 0
+              ? { openPackUnits: d.openPackUnits }
+              : {}),
+            ...(typeof d.brazoName === 'string' && d.brazoName
+              ? { brazoName: d.brazoName }
+              : {}),
+            ...(typeof d.packsPerBrazo === 'number' && d.packsPerBrazo > 1
+              ? { packsPerBrazo: d.packsPerBrazo }
+              : {}),
+            ...(typeof d.brazoPrice === 'number' && d.brazoPrice > 0
+              ? { brazoPrice: d.brazoPrice }
+              : {}),
+            ...(typeof d.brazosPerBulto === 'number' && d.brazosPerBulto > 1
+              ? { brazosPerBulto: d.brazosPerBulto }
+              : {}),
+            ...(typeof d.bulkSalePrice === 'number' && d.bulkSalePrice > 0
+              ? { bulkSalePrice: d.bulkSalePrice }
               : {}),
             ...(typeof d.imageData === 'string' && d.imageData ? { imageData: d.imageData } : {}),
             ...(typeof d.imageUrl === 'string' && d.imageUrl ? { imageUrl: d.imageUrl } : {}),
@@ -3202,6 +3227,15 @@ export default function App() {
       bulkUnitName?: string;
       unitsPerBulk?: number;
       bulkCost?: number;
+      // BLOCK: MICRO_RETAIL_PACK_ENGINE
+      quickCode?: string;
+      microRetailEnabled?: boolean;
+      openPackUnits?: number;
+      brazoName?: string;
+      packsPerBrazo?: number;
+      brazoPrice?: number;
+      brazosPerBulto?: number;
+      bulkSalePrice?: number;
       expirationDate?: string;
       qualityTier?: QualityTier;
       pinnedBestSeller?: boolean;
@@ -3248,6 +3282,46 @@ export default function App() {
             if (patch.bulkCost !== undefined) {
               if (patch.bulkCost > 0) next.bulkCost = +patch.bulkCost.toFixed(4);
               else delete next.bulkCost;
+            }
+            // BLOCK: MICRO_RETAIL_PACK_ENGINE
+            if (patch.quickCode !== undefined) {
+              const cleanQc = normalizeQuickCode(patch.quickCode);
+              if (cleanQc) next.quickCode = cleanQc;
+              else delete next.quickCode;
+            }
+            if (patch.microRetailEnabled !== undefined) {
+              if (patch.microRetailEnabled) next.microRetailEnabled = true;
+              else {
+                delete next.microRetailEnabled;
+                delete next.openPackUnits;
+              }
+            }
+            if (patch.openPackUnits !== undefined) {
+              if (patch.openPackUnits > 0 && next.quantity > 0) {
+                next.openPackUnits = Math.min(next.quantity, +patch.openPackUnits.toFixed(3));
+              } else {
+                delete next.openPackUnits;
+              }
+            }
+            if (patch.brazoName !== undefined) {
+              if (patch.brazoName.trim()) next.brazoName = truncate(patch.brazoName.trim(), 24);
+              else delete next.brazoName;
+            }
+            if (patch.packsPerBrazo !== undefined) {
+              if (patch.packsPerBrazo > 1) next.packsPerBrazo = Math.min(10000, Math.round(patch.packsPerBrazo));
+              else delete next.packsPerBrazo;
+            }
+            if (patch.brazoPrice !== undefined) {
+              if (patch.brazoPrice > 0) next.brazoPrice = +patch.brazoPrice.toFixed(4);
+              else delete next.brazoPrice;
+            }
+            if (patch.brazosPerBulto !== undefined) {
+              if (patch.brazosPerBulto > 1) next.brazosPerBulto = Math.min(10000, Math.round(patch.brazosPerBulto));
+              else delete next.brazosPerBulto;
+            }
+            if (patch.bulkSalePrice !== undefined) {
+              if (patch.bulkSalePrice > 0) next.bulkSalePrice = +patch.bulkSalePrice.toFixed(4);
+              else delete next.bulkSalePrice;
             }
             if (patch.expirationDate !== undefined) {
               if (patch.expirationDate.trim()) next.expirationDate = truncate(patch.expirationDate.trim(), 16);
@@ -3342,14 +3416,30 @@ export default function App() {
                 if (x.id !== params.item!.id) return x;
                 const fifo =
                   x.lots && x.lots.length > 0 ? deductFifoLots(x.lots, cleanQty) : null;
-                return {
+                const ded =
+                  x.microRetailEnabled && x.unitsPerPack && x.unitsPerPack > 1
+                    ? deductMicroRetailStock({
+                        totalUnits: x.quantity,
+                        openPackUnits: x.openPackUnits,
+                        unitsPerPack: x.unitsPerPack,
+                        deductUnits: cleanQty,
+                        preferSealed: false,
+                      })
+                    : null;
+                const nextQty = ded ? ded.nextTotalUnits : +(x.quantity - cleanQty).toFixed(3);
+                const nextInvItem: InventoryItem = {
                   ...x,
-                  quantity: +(x.quantity - cleanQty).toFixed(3),
+                  quantity: nextQty,
                   ...(fifo ? { lots: fifo.nextLots } : {}),
                   ...(fifo
                     ? { expirationDate: fifo.earliestExpirationDate || undefined }
                     : {}),
                 };
+                if (ded) {
+                  if (ded.nextOpenPackUnits > 0) nextInvItem.openPackUnits = ded.nextOpenPackUnits;
+                  else delete nextInvItem.openPackUnits;
+                }
+                return nextInvItem;
               })
             : prev.inventory,
           shrinkageLogs: [logRec, ...(prev.shrinkageLogs || [])],
@@ -5367,6 +5457,15 @@ export default function App() {
               bulkUnitName?: string;
               unitsPerBulk?: number;
               bulkCost?: number;
+              // BLOCK: MICRO_RETAIL_PACK_ENGINE
+              quickCode?: string;
+              microRetailEnabled?: boolean;
+              openPackUnits?: number;
+              brazoName?: string;
+              packsPerBrazo?: number;
+              brazoPrice?: number;
+              brazosPerBulto?: number;
+              bulkSalePrice?: number;
               imageData?: string;
               imageUrl?: string;
               expirationDate?: string;
@@ -5408,6 +5507,8 @@ export default function App() {
                     params.barcode !== undefined
                       ? truncate(params.barcode.trim(), 64)
                       : undefined;
+                  const cleanQuickCode =
+                    params.quickCode !== undefined ? normalizeQuickCode(params.quickCode) : undefined;
                   const cleanWholesale =
                     params.wholesalePrice !== undefined
                       ? Math.max(0, +params.wholesalePrice.toFixed(4))
@@ -5429,6 +5530,25 @@ export default function App() {
                       : undefined;
                   const cleanBulkCost =
                     params.bulkCost !== undefined ? Math.max(0, +params.bulkCost.toFixed(4)) : undefined;
+                  // BLOCK: MICRO_RETAIL_PACK_ENGINE
+                  const cleanOpenPackUnits =
+                    params.openPackUnits !== undefined
+                      ? Math.max(0, Math.min(10000, +params.openPackUnits.toFixed(3)))
+                      : undefined;
+                  const cleanBrazoName =
+                    params.brazoName !== undefined ? truncate(params.brazoName.trim(), 24) : undefined;
+                  const cleanPacksPerBrazo =
+                    params.packsPerBrazo !== undefined
+                      ? Math.max(0, Math.min(10000, Math.round(params.packsPerBrazo)))
+                      : undefined;
+                  const cleanBrazoPrice =
+                    params.brazoPrice !== undefined ? Math.max(0, +params.brazoPrice.toFixed(4)) : undefined;
+                  const cleanBrazosPerBulto =
+                    params.brazosPerBulto !== undefined
+                      ? Math.max(0, Math.min(10000, Math.round(params.brazosPerBulto)))
+                      : undefined;
+                  const cleanBulkSalePrice =
+                    params.bulkSalePrice !== undefined ? Math.max(0, +params.bulkSalePrice.toFixed(4)) : undefined;
                   const cleanImageData =
                     params.imageData !== undefined
                       ? params.imageData
@@ -5459,6 +5579,7 @@ export default function App() {
                       idx = nextInv.findIndex(
                         (x) =>
                           (cleanBarcode && x.barcode && x.barcode.toLowerCase() === cleanBarcode.toLowerCase()) ||
+                          (cleanQuickCode && x.quickCode && x.quickCode.toLowerCase() === cleanQuickCode.toLowerCase()) ||
                           (x.name.toLowerCase() === trimmed.toLowerCase() &&
                             x.category === params.category &&
                             (cleanTier || '') === (x.qualityTier || ''))
@@ -5472,6 +5593,7 @@ export default function App() {
                       finalQty = +(existingItem.quantity + params.quantityToAdd).toFixed(3);
                       const {
                         barcode: prevBc,
+                        quickCode: prevQc,
                         wholesalePrice: prevWp,
                         packName: prevPk,
                         unitsPerPack: prevUpp,
@@ -5479,6 +5601,13 @@ export default function App() {
                         bulkUnitName: prevBun,
                         unitsPerBulk: prevUpb,
                         bulkCost: prevBcst,
+                        microRetailEnabled: prevMre,
+                        openPackUnits: prevOpu,
+                        brazoName: prevBn,
+                        packsPerBrazo: prevPpb,
+                        brazoPrice: prevBp,
+                        brazosPerBulto: prevBpb,
+                        bulkSalePrice: prevBsp,
                         imageData: prevImg,
                         imageUrl: prevImgu,
                         expirationDate: prevExp,
@@ -5488,6 +5617,7 @@ export default function App() {
                         ...restExisting
                       } = existingItem;
                       const nextBc = cleanBarcode !== undefined ? cleanBarcode : prevBc;
+                      const nextQc = cleanQuickCode !== undefined ? cleanQuickCode : prevQc;
                       const nextWp = cleanWholesale !== undefined ? cleanWholesale : prevWp;
                       const nextPk = cleanPackName !== undefined ? cleanPackName : prevPk;
                       const nextUpp = cleanUnitsPerPack !== undefined ? cleanUnitsPerPack : prevUpp;
@@ -5495,6 +5625,19 @@ export default function App() {
                       const nextBun = cleanBulkUnitName !== undefined ? cleanBulkUnitName : prevBun;
                       const nextUpb = cleanUnitsPerBulk !== undefined ? cleanUnitsPerBulk : prevUpb;
                       const nextBcst = cleanBulkCost !== undefined ? cleanBulkCost : prevBcst;
+                      const nextMre =
+                        params.microRetailEnabled !== undefined ? params.microRetailEnabled : prevMre;
+                      const rawNextOpu =
+                        cleanOpenPackUnits !== undefined ? cleanOpenPackUnits : prevOpu;
+                      const nextOpu =
+                        nextMre && rawNextOpu && rawNextOpu > 0 && finalQty > 0
+                          ? Math.min(finalQty, rawNextOpu)
+                          : undefined;
+                      const nextBn = cleanBrazoName !== undefined ? cleanBrazoName : prevBn;
+                      const nextPpb = cleanPacksPerBrazo !== undefined ? cleanPacksPerBrazo : prevPpb;
+                      const nextBp = cleanBrazoPrice !== undefined ? cleanBrazoPrice : prevBp;
+                      const nextBpb = cleanBrazosPerBulto !== undefined ? cleanBrazosPerBulto : prevBpb;
+                      const nextBsp = cleanBulkSalePrice !== undefined ? cleanBulkSalePrice : prevBsp;
                       const nextImg = cleanImageData !== undefined ? cleanImageData : prevImg;
                       const nextImgu = cleanImageUrl !== undefined ? cleanImageUrl : prevImgu;
                       const nextTier = cleanTier !== undefined ? cleanTier : prevTier;
@@ -5529,6 +5672,7 @@ export default function App() {
                       nextInv[idx] = {
                         ...restExisting,
                         ...(nextBc ? { barcode: nextBc } : {}),
+                        ...(nextQc ? { quickCode: nextQc } : {}),
                         ...(nextWp && nextWp > 0 ? { wholesalePrice: nextWp } : {}),
                         ...(nextPk && nextUpp && nextUpp > 1 ? { packName: nextPk } : {}),
                         ...(nextUpp && nextUpp > 1 ? { unitsPerPack: nextUpp } : {}),
@@ -5540,6 +5684,13 @@ export default function App() {
                         ...(nextBcst && nextBcst > 0 && nextUpb && nextUpb > 1
                           ? { bulkCost: nextBcst }
                           : {}),
+                        ...(nextMre && nextUpp && nextUpp > 1 ? { microRetailEnabled: true } : {}),
+                        ...(nextOpu && nextOpu > 0 ? { openPackUnits: nextOpu } : {}),
+                        ...(nextBn && nextPpb && nextPpb > 1 ? { brazoName: nextBn } : {}),
+                        ...(nextPpb && nextPpb > 1 ? { packsPerBrazo: nextPpb } : {}),
+                        ...(nextBp && nextBp > 0 && nextPpb && nextPpb > 1 ? { brazoPrice: nextBp } : {}),
+                        ...(nextBpb && nextBpb > 1 ? { brazosPerBulto: nextBpb } : {}),
+                        ...(nextBsp && nextBsp > 0 ? { bulkSalePrice: nextBsp } : {}),
                         ...(nextImg ? { imageData: nextImg } : {}),
                         ...(nextImgu ? { imageUrl: nextImgu } : {}),
                         ...(nextExp ? { expirationDate: nextExp } : {}),
@@ -5569,12 +5720,14 @@ export default function App() {
                               ...(params.unitCost > 0 ? { costUsd: +params.unitCost.toFixed(4) } : {}),
                             }).nextLots
                           : [];
+                      const isMre = Boolean(params.microRetailEnabled && cleanUnitsPerPack && cleanUnitsPerPack > 1);
                       nextInv.push({
                         id: makeDocId('inv'),
                         ownerId: 'local_device',
                         category: params.category,
                         name: prodName,
                         ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
+                        ...(cleanQuickCode ? { quickCode: cleanQuickCode } : {}),
                         ...(cleanWholesale && cleanWholesale > 0
                           ? { wholesalePrice: cleanWholesale }
                           : {}),
@@ -5595,6 +5748,25 @@ export default function App() {
                           : {}),
                         ...(cleanBulkCost && cleanBulkCost > 0 && cleanUnitsPerBulk && cleanUnitsPerBulk > 1
                           ? { bulkCost: cleanBulkCost }
+                          : {}),
+                        ...(isMre ? { microRetailEnabled: true } : {}),
+                        ...(isMre && cleanOpenPackUnits && cleanOpenPackUnits > 0 && finalQty > 0
+                          ? { openPackUnits: Math.min(finalQty, cleanOpenPackUnits) }
+                          : {}),
+                        ...(cleanBrazoName && cleanPacksPerBrazo && cleanPacksPerBrazo > 1
+                          ? { brazoName: cleanBrazoName }
+                          : {}),
+                        ...(cleanPacksPerBrazo && cleanPacksPerBrazo > 1
+                          ? { packsPerBrazo: cleanPacksPerBrazo }
+                          : {}),
+                        ...(cleanBrazoPrice && cleanBrazoPrice > 0 && cleanPacksPerBrazo && cleanPacksPerBrazo > 1
+                          ? { brazoPrice: cleanBrazoPrice }
+                          : {}),
+                        ...(cleanBrazosPerBulto && cleanBrazosPerBulto > 1
+                          ? { brazosPerBulto: cleanBrazosPerBulto }
+                          : {}),
+                        ...(cleanBulkSalePrice && cleanBulkSalePrice > 0
+                          ? { bulkSalePrice: cleanBulkSalePrice }
                           : {}),
                         ...(cleanImageData ? { imageData: cleanImageData } : {}),
                         ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
@@ -5684,9 +5856,29 @@ export default function App() {
                 } else {
                   await commitLocalOrSandbox((prev) => ({
                     ...prev,
-                    inventory: prev.inventory.map((x) =>
-                      x.id === item.id ? { ...x, quantity: +(x.quantity + delta).toFixed(3) } : x
-                    ),
+                    inventory: prev.inventory.map((x) => {
+                      if (x.id !== item.id) return x;
+                      if (x.microRetailEnabled && x.unitsPerPack && x.unitsPerPack > 1 && delta < 0) {
+                        const ded = deductMicroRetailStock({
+                          totalUnits: x.quantity,
+                          openPackUnits: x.openPackUnits,
+                          unitsPerPack: x.unitsPerPack,
+                          deductUnits: Math.abs(delta),
+                          preferSealed: false,
+                        });
+                        const nextInv = { ...x, quantity: ded.nextTotalUnits };
+                        if (ded.nextOpenPackUnits > 0) nextInv.openPackUnits = ded.nextOpenPackUnits;
+                        else delete nextInv.openPackUnits;
+                        return nextInv;
+                      }
+                      const nextQty = +(x.quantity + delta).toFixed(3);
+                      const nextInv = { ...x, quantity: nextQty };
+                      if (nextInv.openPackUnits !== undefined) {
+                        if (nextQty <= 0) delete nextInv.openPackUnits;
+                        else nextInv.openPackUnits = Math.min(nextQty, nextInv.openPackUnits);
+                      }
+                      return nextInv;
+                    }),
                   }));
                 }
               } catch (err) {

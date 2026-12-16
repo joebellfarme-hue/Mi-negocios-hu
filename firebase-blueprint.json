@@ -107,6 +107,14 @@
         "originalSalePrice": { "type": "number" },
         "restockPaused": { "type": "boolean" },
         "restockPausedAtTs": { "type": "number" },
+        "microRetailEnabled": { "type": "boolean" },
+        "openPackUnits": { "type": "number" },
+        "brazoName": { "type": "string", "maxLength": 24 },
+        "packsPerBrazo": { "type": "number" },
+        "brazoPrice": { "type": "number" },
+        "brazosPerBulto": { "type": "number" },
+        "bulkSalePrice": { "type": "number" },
+        "quickCode": { "type": "string", "maxLength": 32 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "category", "name", "quantity", "unit", "salePrice", "costPrice", "updatedAt"]
