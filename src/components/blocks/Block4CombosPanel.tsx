@@ -286,11 +286,11 @@ export const Block4CombosPanel: React.FC<Block4CombosPanelProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 sm:space-y-5 min-w-0">
           {isAdmin && (
             <form
               onSubmit={handleSubmit}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/60 p-4 space-y-3.5"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/60 p-3 sm:p-4 space-y-3 sm:space-y-3.5 min-w-0"
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h4 className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
@@ -358,9 +358,9 @@ export const Block4CombosPanel: React.FC<Block4CombosPanelProps> = ({
                 <p className="text-[11px] font-bold text-[var(--text-primary)]">
                   Ingredientes / Productos del Inventario (soporta decimales ej. 0.5 Kg)
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <div className="sm:col-span-4 relative">
-                    <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 min-w-0">
+                  <div className="sm:col-span-4 relative min-w-0">
+                    <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={prodSearch}

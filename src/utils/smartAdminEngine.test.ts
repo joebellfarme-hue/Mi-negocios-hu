@@ -14,12 +14,16 @@ import {
   analyzeSlowMovingInventory,
   analyzeUserHabits,
   appendSmartAdminHabitEvent,
+  askTowerAiGuide,
+  buildNaturalTowerAiComboName,
   buildTowerAiDailyPulse,
   computeAvailableCapitalUsd,
+  detectTowerAiGuideIntent,
   dismissSmartAdminInsightInProfile,
   generateSmartAdminReport,
   pruneSmartAdminHabitProfile,
   resetSmartAdminHabitsInProfile,
+  TOWER_AI_ADMIN_GUIDE_SECTIONS,
 } from './smartAdminEngine';
 
 const DAY_MS = 86400000;
@@ -715,6 +719,270 @@ test('TOWER AI Daily Executive Pulse compares today pace vs usual average and su
   assert.match(pulse.topPriorityLabel, /Reponer Queso/i);
   assert.equal(pulse.topPriorityActionKind, 'open_restock_list');
   assert.equal(pulse.peakHoursLabel, '11:00–14:00');
+});
+
+// BLOCK: TOWER_AI_COMBO_NAMES & // BLOCK: TOWER_AI_ADMIN_GUIDE
+test('TORRE IA generates natural moment-of-day combo names and editable discovery prefills', () => {
+  assert.equal(
+    buildNaturalTowerAiComboName({ mealCategory: 'desayuno', avgHour: 8 }),
+    'Combo para el Desayuno'
+  );
+  assert.equal(
+    buildNaturalTowerAiComboName({ mealCategory: 'almuerzo', avgHour: 13 }),
+    'Combo para el Almuerzo'
+  );
+  assert.equal(
+    buildNaturalTowerAiComboName({ mealCategory: 'almuerzo', avgHour: 16 }),
+    'Combo merienda de la tarde'
+  );
+  assert.equal(
+    buildNaturalTowerAiComboName({ mealCategory: 'cena', avgHour: 19 }),
+    'Combo de la cena'
+  );
+  assert.equal(
+    buildNaturalTowerAiComboName({ mealCategory: 'cena', avgHour: 22 }),
+    'Gusto de la noche'
+  );
+
+  // Deduplication if base name already exists
+  const used = new Set(['combo para el desayuno']);
+  assert.equal(
+    buildNaturalTowerAiComboName({
+      mealCategory: 'desayuno',
+      avgHour: 9,
+      existingNames: used,
+      productNames: ['Harina PAN', 'Queso'],
+    }),
+    'Combo para el Desayuno · Harina'
+  );
+});
+
+test('TORRE IA surfaces practical store-manager advice (sencillo, restock scaling, capital recovery) and Guía Administrativa sections', () => {
+  assert.equal(TOWER_AI_ADMIN_GUIDE_SECTIONS.length, 4);
+  assert.deepEqual(
+    TOWER_AI_ADMIN_GUIDE_SECTIONS.map((s) => s.id),
+    ['cash', 'restock', 'capital', 'sales']
+  );
+
+  const now = new Date(2026, 11, 15, 10, 0, 0).getTime();
+  const fastHarina = makeItem({
+    id: 'p_harina_bulk',
+    name: 'Harina PAN',
+    quantity: 4,
+    salePrice: 1.5,
+    costPrice: 1.1,
+    bulkUnitName: 'Bulto',
+    unitsPerBulk: 20,
+    bulkCost: 22,
+  });
+  const slowMustard = makeItem({
+    id: 'p_mostaza_lenta',
+    name: 'Mostaza Lenta',
+    quantity: 10,
+    salePrice: 4,
+    costPrice: 2.5,
+    createdAtTs: now - 40 * DAY_MS,
+    lastSoldTs: now - 25 * DAY_MS,
+  });
+
+  const txs: Transaction[] = [
+    makeIncomeTx({
+      id: 'h_fast_1',
+      ts: now - 2 * DAY_MS,
+      lines: [{ name: 'Harina PAN', qty: 20, unitPrice: 1.5 }],
+    }),
+  ];
+
+  // Low cash drawer triggers cash/sencillo advice + fast-seller bulk scaling + slow cutback
+  const lowDrawer: DrawerSession = {
+    id: 'drw_low',
+    ownerId: 'biz1',
+    status: 'open',
+    staffId: 'st1',
+    staffName: 'Dueño',
+    openedAtTs: now - 3600 * 1000,
+    openedDateStr: '2026-12-15',
+    openedTimeStr: '08:00',
+    openingCashUsd: 5,
+    openingCashBs: 100,
+  };
+
+  const report = generateSmartAdminReport({
+    transactions: txs,
+    inventory: [fastHarina, slowMustard],
+    combos: [],
+    activeDrawerSession: lowDrawer,
+    rate: 50,
+    currentOpMode: 'store',
+    habitProfile: {
+      events: [],
+      dismissedIds: {},
+      slowWindowDays: 21,
+      assistantCollapsed: false,
+    },
+    nowMs: now,
+  });
+
+  const cashAdvice = report.insights.find((i) => i.id === 'admin_cash_sencillo');
+  assert.ok(cashAdvice);
+  assert.equal(cashAdvice?.primaryActionKind, 'open_admin_guide');
+  assert.equal(cashAdvice?.adminGuideSection, 'cash');
+  assert.match(cashAdvice?.message || '', /cambio|sencillo/i);
+
+  const scaleAdvice = report.insights.find((i) => i.id === 'admin_scale_p_harina_bulk');
+  assert.ok(scaleAdvice);
+  assert.equal(scaleAdvice?.primaryActionKind, 'open_admin_guide');
+  assert.equal(scaleAdvice?.adminGuideSection, 'restock');
+  assert.match(scaleAdvice?.message || '', /subir el próximo pedido/i);
+  assert.match(scaleAdvice?.message || '', /recorta pedidos de Mostaza Lenta/i);
+});
+
+// BLOCK: TOWER_AI_INTERACTIVE_GUIDE
+test('TORRE IA Interactive Guide classifies natural Spanish store-owner queries accurately', () => {
+  assert.equal(detectTowerAiGuideIntent('Voy a la capital, ¿qué me recomiendas comprar?'), 'restock_trip');
+  assert.equal(detectTowerAiGuideIntent('🛒 Voy a comprar / ir a la capital: ¿qué llevo?'), 'restock_trip');
+  assert.equal(detectTowerAiGuideIntent('🛑 ¿Qué productos debo dejar de comprar?'), 'stop_buying');
+  assert.equal(detectTowerAiGuideIntent('🎁 Ármame un combo con lo que poco se vende'), 'slow_combo');
+  assert.equal(detectTowerAiGuideIntent('💵 Revisar caja, sencillo y prioridad de hoy'), 'cash_ops');
+  assert.equal(detectTowerAiGuideIntent('Hola TORRE IA'), 'general');
+});
+
+test('TORRE IA Interactive Guide answers trip restock, rescue combo, stop buying, cash/sencillo, and fallback using live data', () => {
+  const now = new Date(2026, 11, 15, 8, 45, 0).getTime(); // 08:45 AM -> Desayuno
+
+  const harina = makeItem({
+    id: 'p_harina',
+    name: 'Harina PAN',
+    quantity: 3, // ~1.5 days remaining at 2/day
+    salePrice: 1.5,
+    costPrice: 1.1,
+    bulkUnitName: 'Bulto',
+    unitsPerBulk: 20,
+    bulkCost: 21,
+    pinnedBestSeller: true,
+    createdAtTs: now - 60 * DAY_MS,
+    lastSoldTs: now - 1 * DAY_MS,
+  });
+
+  const cafe = makeItem({
+    id: 'p_cafe',
+    name: 'Café Molido',
+    quantity: 0, // out of stock
+    salePrice: 3.5,
+    costPrice: 2.4,
+    createdAtTs: now - 45 * DAY_MS,
+    lastSoldTs: now - 1 * DAY_MS,
+  });
+
+  const mostaza = makeItem({
+    id: 'p_mostaza',
+    name: 'Mostaza Gourmet',
+    quantity: 10,
+    salePrice: 4.0,
+    costPrice: 2.5,
+    createdAtTs: now - 45 * DAY_MS,
+    lastSoldTs: now - 25 * DAY_MS,
+  });
+
+  const txs: Transaction[] = [
+    makeIncomeTx({
+      id: 'tx_h_prev',
+      ts: now - 10 * DAY_MS,
+      lines: [{ name: 'Harina PAN', qty: 10, unitPrice: 1.5 }],
+    }),
+    makeIncomeTx({
+      id: 'tx_h_this',
+      ts: now - 1 * DAY_MS,
+      lines: [{ name: 'Harina PAN', qty: 20, unitPrice: 1.5 }],
+    }),
+    makeIncomeTx({
+      id: 'tx_c_this',
+      ts: now - 1 * DAY_MS,
+      lines: [{ name: 'Café Molido', qty: 8, unitPrice: 3.5 }],
+    }),
+    makeIncomeTx({
+      id: 'tx_today',
+      ts: new Date(2026, 11, 15, 8, 15, 0).getTime(),
+      lines: [{ name: 'Harina PAN', qty: 4, unitPrice: 1.5 }],
+    }),
+  ];
+
+  const drawer: DrawerSession = {
+    id: 'drw_guide',
+    ownerId: 'biz1',
+    status: 'open',
+    staffId: 'st1',
+    staffName: 'Dueño',
+    openedAtTs: now - 3600 * 1000,
+    openedDateStr: '2026-12-15',
+    openedTimeStr: '07:30',
+    openingCashUsd: 12,
+    openingCashBs: 200, // low sencillo in USD & Bs
+  };
+
+  const report = generateSmartAdminReport({
+    transactions: txs,
+    inventory: [harina, cafe, mostaza],
+    combos: [],
+    activeDrawerSession: drawer,
+    rate: 50,
+    currentOpMode: 'store',
+    habitProfile: {
+      events: [],
+      dismissedIds: {},
+      slowWindowDays: 21,
+      assistantCollapsed: false,
+    },
+    nowMs: now,
+  });
+
+  const ctx = {
+    report,
+    inventory: [harina, cafe, mostaza],
+    combos: [],
+    businessName: 'Abasto El Sol',
+    rate: 50,
+    nowMs: now,
+  };
+
+  // 1. Trip / Restock intent
+  const tripReply = askTowerAiGuide('Voy a la capital, ¿qué compro?', ctx);
+  assert.equal(tripReply.intent, 'restock_trip');
+  assert.ok(tripReply.bullets.some((b) => /Harina PAN/i.test(b)));
+  assert.ok(tripReply.bullets.some((b) => /Café Molido/i.test(b)));
+  assert.ok(tripReply.bullets.some((b) => /No reponer en este viaje.*Mostaza Gourmet/i.test(b)));
+  assert.ok(tripReply.highlightBox && /capital en caja/i.test(tripReply.highlightBox));
+  const copyAction = tripReply.actions.find((a) => a.kind === 'copy_shopping_list');
+  assert.ok(copyAction);
+  assert.match(copyAction?.copyText || '', /LISTA DE COMPRA PARA EL VIAJE — Abasto El Sol/);
+
+  // 2. Slow-moving rescue combo intent (08:45 AM -> natural "Combo para el Desayuno")
+  const comboReply = askTowerAiGuide('Ármame un combo con lo que poco se vende', ctx);
+  assert.equal(comboReply.intent, 'slow_combo');
+  const createComboAction = comboReply.actions.find((a) => a.kind === 'create_combo');
+  assert.ok(createComboAction?.comboPrefill);
+  assert.equal(createComboAction?.comboPrefill?.name, 'Combo para el Desayuno · Mostaza');
+  assert.ok(
+    createComboAction?.comboPrefill?.components.some((c) => c.productId === 'p_mostaza')
+  );
+  assert.ok(comboReply.actions.some((a) => a.kind === 'apply_discount'));
+
+  // 3. Stop-buying intent
+  const stopReply = askTowerAiGuide('¿Qué productos debo dejar de comprar?', ctx);
+  assert.equal(stopReply.intent, 'stop_buying');
+  assert.ok(stopReply.bullets.some((b) => /Mostaza Gourmet/i.test(b)));
+  assert.ok(stopReply.actions.some((a) => a.kind === 'open_slow_stock_list'));
+
+  // 4. Cash / sencillo & daily priority intent
+  const cashReply = askTowerAiGuide('Revisar caja, sencillo y prioridad de hoy', ctx);
+  assert.equal(cashReply.intent, 'cash_ops');
+  assert.ok(cashReply.bullets.some((b) => /sencillo/i.test(b)));
+  assert.ok(cashReply.actions.some((a) => a.kind === 'go_to_caja'));
+
+  // 5. General fallback
+  const generalReply = askTowerAiGuide('resumen', ctx);
+  assert.equal(generalReply.intent, 'general');
+  assert.ok(generalReply.followUpPrompts.length >= 3);
 });
 
 

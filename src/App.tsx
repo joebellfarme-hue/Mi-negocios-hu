@@ -4922,6 +4922,7 @@ export default function App() {
               hasHabitEvents={smartAdminHabits.events.length > 0}
               report={smartAdminReport}
               inventory={inventory}
+              combos={combos}
               onToggleCollapsed={handleToggleSmartAdminCollapsed}
               onChangeSlowWindowDays={handleChangeSmartAdminSlowDays}
               onDismissInsight={handleDismissSmartAdminInsight}

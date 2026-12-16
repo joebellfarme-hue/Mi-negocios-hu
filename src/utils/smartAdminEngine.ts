@@ -14,7 +14,11 @@ import {
   SmartAdminInsight,
   SmartAdminRestockItem,
   SmartAdminSlowProduct,
+  TowerAiAdminGuideSectionId,
   TowerAiDailyPulse,
+  TowerAiGuideAction,
+  TowerAiGuideIntent,
+  TowerAiGuideResponse,
   TowerAiQuickShortcut,
   Transaction,
   UnitType,
@@ -340,6 +344,75 @@ function getWindowSlotFromHour(hour: number): 'morning' | 'midday' | 'evening' {
   return 'evening';
 }
 
+// BLOCK: TOWER_AI_COMBO_NAMES
+/**
+ * Generates natural Spanish combo names aligned with Venezuelan store moments of day
+ * (breakfast, lunch, afternoon snack, dinner, late-night treat), while staying 100% editable.
+ */
+export function buildNaturalTowerAiComboName(params: {
+  mealCategory: MealComboCategory;
+  avgHour?: number;
+  existingNames?: Set<string>;
+  productNames?: string[];
+  isRescueCombo?: boolean;
+}): string {
+  const { mealCategory, avgHour, existingNames, productNames = [], isRescueCombo = false } = params;
+
+  let baseName = 'Combo práctico del día';
+  if (typeof avgHour === 'number' && Number.isFinite(avgHour)) {
+    const h = ((Math.round(avgHour) % 24) + 24) % 24;
+    if (h >= 5 && h < 12) {
+      baseName = 'Combo para el Desayuno';
+    } else if (h >= 12 && h < 15) {
+      baseName = 'Combo para el Almuerzo';
+    } else if (h >= 15 && h < 18) {
+      baseName = 'Combo merienda de la tarde';
+    } else if (h >= 18 && h < 21) {
+      baseName = 'Combo de la cena';
+    } else {
+      baseName = 'Gusto de la noche';
+    }
+  } else if (mealCategory === 'desayuno') {
+    baseName = 'Combo para el Desayuno';
+  } else if (mealCategory === 'almuerzo') {
+    baseName = 'Combo para el Almuerzo';
+  } else if (mealCategory === 'cena') {
+    baseName = 'Combo de la cena';
+  } else if (isRescueCombo) {
+    baseName = 'Combo ahorro del día';
+  }
+
+  const shortKeyword = (productNames[0] || '').trim().split(/\s+/)[0] || '';
+  if (isRescueCombo && shortKeyword) {
+    const rescueCandidate = `${baseName} · ${shortKeyword}`.slice(0, 72);
+    if (!existingNames || !existingNames.has(rescueCandidate.toLowerCase())) {
+      existingNames?.add(rescueCandidate.toLowerCase());
+      return rescueCandidate;
+    }
+  }
+
+  if (!existingNames || !existingNames.has(baseName.toLowerCase())) {
+    existingNames?.add(baseName.toLowerCase());
+    return baseName;
+  }
+
+  if (shortKeyword) {
+    const withProduct = `${baseName} · ${shortKeyword}`.slice(0, 72);
+    if (!existingNames.has(withProduct.toLowerCase())) {
+      existingNames.add(withProduct.toLowerCase());
+      return withProduct;
+    }
+  }
+
+  let idx = 2;
+  while (existingNames.has(`${baseName} (${idx})`.toLowerCase()) && idx < 20) {
+    idx += 1;
+  }
+  const numbered = `${baseName} (${idx})`;
+  existingNames.add(numbered.toLowerCase());
+  return numbered;
+}
+
 function buildInventoryLookup(inventory: InventoryItem[]) {
   const byId = new Map<string, InventoryItem>();
   const byNormName = new Map<string, InventoryItem>();
@@ -585,12 +658,16 @@ export function analyzeComboPatternsAndBestSellers(params: {
     b: InventoryItem;
     totalCount: number;
     windowCounts: Record<MealComboCategory, number>;
+    hourSum: number;
     qtySumA: number;
     qtySumB: number;
     lastTs: number;
   }
 
   const pairStats = new Map<string, PairStat>();
+  const existingComboNames = new Set(
+    combos.map((c) => (c.name || '').trim().toLowerCase()).filter(Boolean)
+  );
   const comboSalesStats = new Map<
     string,
     {
@@ -657,6 +734,7 @@ export function analyzeComboPatternsAndBestSellers(params: {
         if (existing) {
           existing.totalCount += 1;
           existing.windowCounts[txWindow] += 1;
+          existing.hourSum += d.getHours();
           existing.qtySumA += left.qty;
           existing.qtySumB += right.qty;
           if (tx.ts > existing.lastTs) existing.lastTs = tx.ts;
@@ -671,6 +749,7 @@ export function analyzeComboPatternsAndBestSellers(params: {
               cena: txWindow === 'cena' ? 1 : 0,
               personalizado: 0,
             },
+            hourSum: d.getHours(),
             qtySumA: left.qty,
             qtySumB: right.qty,
             lastTs: tx.ts,
@@ -737,14 +816,21 @@ export function analyzeComboPatternsAndBestSellers(params: {
 
     const normalSum = roundMoney(st.a.salePrice * avgQtyA + st.b.salePrice * avgQtyB);
     const suggestedFixedPriceUsd = normalSum > 0 ? roundMoney(normalSum * 0.95) : 0;
-    const catLabel = getMealCategoryLabel(mealCategory);
+    const avgHour = Math.round(st.hourSum / Math.max(1, st.totalCount));
+    // // BLOCK: TOWER_AI_COMBO_NAMES
+    const naturalComboName = buildNaturalTowerAiComboName({
+      mealCategory,
+      avgHour,
+      existingNames: existingComboNames,
+      productNames: [st.a.name, st.b.name],
+    });
 
     discoveries.push({
       key,
       mealCategory,
       count: st.totalCount,
       prefill: {
-        name: `Combo ${catLabel}: ${st.a.name.split(' ')[0]} + ${st.b.name.split(' ')[0]}`,
+        name: naturalComboName,
         mealCategory,
         pricingMode: 'fixed',
         fixedPriceUsd: suggestedFixedPriceUsd,
@@ -1254,15 +1340,19 @@ export function analyzeSlowMovingInventory(params: {
           normalBundlePrice,
           Math.max(minSafeBundlePrice, promoTargetPrice)
         );
-        const anchorWord = anchorItem.name.split(' ')[0] || anchorItem.name;
-        const slowWord = item.name.split(' ')[0] || item.name;
         const mealCategory: MealComboCategory =
           anchorItem.category === 'Charcutería' || anchorItem.category === 'Panadería'
             ? 'desayuno'
             : 'personalizado';
+        // // BLOCK: TOWER_AI_COMBO_NAMES
+        const rescueName = buildNaturalTowerAiComboName({
+          mealCategory,
+          productNames: [item.name, anchorItem.name],
+          isRescueCombo: true,
+        });
 
         rescueComboPrefill = {
-          name: `Combo Gancho: ${anchorWord} + ${slowWord}`.slice(0, 72),
+          name: rescueName,
           mealCategory,
           pricingMode: 'fixed',
           fixedPriceUsd: safeFixedPriceUsd,
@@ -1874,6 +1964,72 @@ export function generateSmartAdminReport(params: {
     });
   }
 
+  // 5. Practical Store Administration Advice (// BLOCK: TOWER_AI_ADMIN_GUIDE)
+  const hasActiveInventoryOrSales = inventory.length > 0 || transactions.length > 0;
+  if (hasActiveInventoryOrSales) {
+    // 5a. Cash register change ("sencillo") & sales impulse advice
+    const lowUsdCash = activeDrawerSession
+      ? activeDrawerSession.openingCashUsd < 15 && availableCapitalUsd < 30
+      : availableCapitalUsd < 20;
+    const lowBsChange = activeDrawerSession
+      ? activeDrawerSession.openingCashBs < 400 && availableCapitalBsPart < 600
+      : availableCapitalBsPart < 500;
+
+    if (lowUsdCash || lowBsChange) {
+      insights.push({
+        id: 'admin_cash_sencillo',
+        type: 'admin_advice',
+        priority: 76,
+        badge: 'Consejo de Caja',
+        title: 'Cuida el sencillo en Caja para no frenar ventas',
+        message: `Tu disponibilidad actual (${formatUsd(availableCapitalUsd)}) tiene poco margen de cambio. Asegura billetes pequeños y sencillo en Bs antes de horas pico para cobrar rápido y seguir impulsando el negocio.`,
+        accentTone: 'blue',
+        primaryActionLabel: 'Ver Guía Administrativa',
+        primaryActionKind: 'open_admin_guide',
+        adminGuideSection: 'cash',
+      });
+    }
+
+    // 5b. Restock scaling + slow-item cutback + capital recovery advice
+    const fastTop = restockItems[0];
+    const slowTop = slowProducts[0];
+    if (fastTop && fastTop.recommendedPacks && fastTop.packLabel && fastTop.unitsPerBulk) {
+      const prevApproxPacks = Math.max(1, Math.round(fastTop.thisWeekSold / fastTop.unitsPerBulk));
+      const scaledPacks = Math.max(prevApproxPacks + 1, fastTop.recommendedPacks);
+      const packName = pluralizeBulkEs(fastTop.packLabel, scaledPacks);
+      const prevPackWord = pluralizeBulkEs(fastTop.packLabel, prevApproxPacks);
+      const cutbackSuffix = slowTop
+        ? ` Al mismo tiempo, recorta pedidos de ${slowTop.productName} (${slowTop.daysWithoutSale}d sin salir) y recupéralo con ofertas o combos.`
+        : ' Prioriza tu capital en los productos que rotan todos los días y evita sobrecargar mercancía lenta.';
+
+      insights.push({
+        id: `admin_scale_${fastTop.productId}`,
+        type: 'admin_advice',
+        priority: 74,
+        badge: 'Gestión de Inventario',
+        title: `Escala pedido en ${fastTop.productName}`,
+        message: `${fastTop.productName} movió ~${prevApproxPacks} ${prevPackWord} recientemente a ritmo de ${formatNum(fastTop.dailyVelocity, 1)} ${fastTop.unit}/día. Considera subir el próximo pedido a ${scaledPacks} ${packName} para no quedarte corto.${cutbackSuffix}`,
+        accentTone: 'emerald',
+        primaryActionLabel: 'Ver Guía Administrativa',
+        primaryActionKind: 'open_admin_guide',
+        adminGuideSection: 'restock',
+      });
+    } else if (slowTop) {
+      insights.push({
+        id: 'admin_capital_recovery',
+        type: 'admin_advice',
+        priority: 70,
+        badge: 'Recuperar Capital',
+        title: 'Prioriza los más vendidos y mueve los lentos',
+        message: `Tienes ${formatUsd(totalSlowLockedCapitalUsd)} detenidos en inventario lento (como ${slowTop.productName}). Reduce sus próximas compras, activa ofertas/rebajas o combos gancho para recuperar ese efectivo e invertirlo en lo que más sale.`,
+        accentTone: 'amber',
+        primaryActionLabel: 'Ver Guía Administrativa',
+        primaryActionKind: 'open_admin_guide',
+        adminGuideSection: 'capital',
+      });
+    }
+  }
+
   // Filter out recently dismissed insights
   const activeInsights = insights
     .filter((ins) => {
@@ -1912,3 +2068,640 @@ export function generateSmartAdminReport(params: {
     slowWindowDays,
   };
 }
+
+// BLOCK: TOWER_AI_ADMIN_GUIDE
+export interface TowerAiAdminGuideSection {
+  id: TowerAiAdminGuideSectionId;
+  title: string;
+  subtitle: string;
+  checklist: string[];
+  practicalExample: string;
+}
+
+/**
+ * Initial practical Administrative Guide inside TORRE IA for small store / route owners.
+ */
+export const TOWER_AI_ADMIN_GUIDE_SECTIONS: TowerAiAdminGuideSection[] = [
+  {
+    id: 'cash',
+    title: '1. Caja y Sencillo Listo',
+    subtitle: 'Evita perder ventas rápidas por falta de cambio',
+    checklist: [
+      'Asegura sencillo suficiente al abrir turno: billetes pequeños en dólares y bolívares en efectivo para dar vuelto sin trabas.',
+      'No mezcles gastos personales con la gaveta; si sacas dinero, regístralo como retiro para que tu cuadre diario sea exacto.',
+      'Revisa el capital real disponible antes de hacer compras grandes al proveedor.',
+    ],
+    practicalExample:
+      'Regla práctica: si un cliente quiere llevar algo rápido y no hay vuelto, muchas veces se va. Tener cambio listo acelera la fila y protege la venta.',
+  },
+  {
+    id: 'restock',
+    title: '2. Compras según Velocidad Real',
+    subtitle: 'Escala lo que vuela y recorta lo que se frena',
+    checklist: [
+      'Observa en cuántos días se agota cada lote o bulto de tus productos estrella antes de volver a pedir.',
+      'Si un producto de alta rotación se vende más rápido de lo normal, aumenta proporcionalmente el siguiente pedido para no quedar en cero.',
+      'Recorta o pausa los pedidos de mercancía con baja salida hasta liberar lo que ya tienes en estante.',
+    ],
+    practicalExample:
+      'Ejemplo real: si compraste 20 bultos de Harina PAN y se vendieron en 5 días, la próxima compra puedes subirla a 25 bultos mientras reduces pedidos de productos lentos.',
+  },
+  {
+    id: 'capital',
+    title: '3. Recuperar Capital Estancado',
+    subtitle: 'Convierte inventario lento en efectivo para lo más vendido',
+    checklist: [
+      'Prioriza siempre tu dinero en los productos de rotación diaria (los que pagan la operación y traen clientes todos los días).',
+      'Cuando un artículo pase 14, 21 o 30 días sin moverse, frena su compra ("Pausar Compra") para no seguir enterrando capital.',
+      'Únelo en un Combo Gancho con un producto estrella o aplica una oferta / rebaja controlada para recuperar el dinero rápido.',
+    ],
+    practicalExample:
+      'Ejemplo real: es mejor recuperar $35 con una rebaja del 15% o un combo atractivo hoy e invertirlos en productos de venta diaria, que tener $40 inmóviles por meses.',
+  },
+  {
+    id: 'sales',
+    title: '4. Impulso por Horario y Combos',
+    subtitle: 'Vende más en cada momento del día',
+    checklist: [
+      'Prepara combos listos en Caja según el horario: "Combo para el Desayuno", "Combo para el Almuerzo", "Combo merienda de la tarde", "Combo de la cena" y "Gusto de la noche".',
+      'Ofrece promociones visibles en mostrador o por WhatsApp en tus horas de menor movimiento para mantener el flujo de caja activo.',
+      'Usa el modo "Local / Negocio / Abasto" o "Ambulante / Ruta / Puesto Comercial" según tu jornada para que TORRE IA ajuste sus alertas a tu rutina.',
+    ],
+    practicalExample:
+      'Ejemplo real: juntar harina + queso + mantequilla en un "Combo para el Desayuno" te ahorra tiempo en Caja y sube el valor de cada compra.',
+  },
+];
+
+// BLOCK: TOWER_AI_INTERACTIVE_GUIDE
+function normalizeGuideQueryEs(raw: string): string {
+  return (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function detectTowerAiGuideIntent(rawQuery: string): TowerAiGuideIntent {
+  const q = normalizeGuideQueryEs(rawQuery);
+  if (!q) return 'general';
+
+  if (
+    /(dejar de comprar|no comprar|no debo comprar|evitar comprar|frenar compra|pausar compra|recortar pedido)/.test(
+      q
+    )
+  ) {
+    return 'stop_buying';
+  }
+  if (
+    /(capital|viaje|viajar|que compro|compro|comprar|hace falta|que falta|reponer|reposicion|bulto|bultos|surtir|surtido|proveedor|al mayor|llevar|llevo|pedido|lista de compra|mercancia)/.test(
+      q
+    )
+  ) {
+    return 'restock_trip';
+  }
+  if (
+    /(combo|combos|no se vende|no sale|lento|lentos|estancado|estancados|hueso|oferta|rebaja|liquidar|promocion|rotar|arma|armame|desayuno|almuerzo|merienda|cena|noche)/.test(
+      q
+    )
+  ) {
+    return 'slow_combo';
+  }
+  if (
+    /(caja|sencillo|vuelto|cambio|ventas hoy|como vamos|prioridad|gaveta|efectivo|turno|dinero|saldo)/.test(
+      q
+    )
+  ) {
+    return 'cash_ops';
+  }
+  return 'general';
+}
+
+/**
+ * Local, zero-API-cost conversational administrator engine for TORRE IA.
+ * Connects user questions directly to live SmartAdminReport, inventory velocity,
+ * combos, trapped capital, and cash/drawer balance.
+ */
+export function askTowerAiGuide(
+  query: string,
+  context: {
+    report: SmartAdminReport;
+    inventory: InventoryItem[];
+    combos?: MealCombo[];
+    businessName?: string;
+    rate?: number;
+    nowMs?: number;
+  }
+): TowerAiGuideResponse {
+  const {
+    report,
+    inventory,
+    combos = [],
+    businessName = 'Mi Negocio Móvil',
+    nowMs = Date.now(),
+  } = context;
+  const intent = detectTowerAiGuideIntent(query);
+  const currentHour = new Date(nowMs).getHours();
+  const existingNames = new Set(
+    combos.map((c) => (c.name || '').trim().toLowerCase()).filter(Boolean)
+  );
+
+  // 1. Restock / Trip to Capital Intent
+  if (intent === 'restock_trip') {
+    const restockById = new Set(report.restockItems.map((r) => r.productId));
+    const urgentOrNear = report.restockItems.filter(
+      (r) => r.currentStock <= 0 || r.daysRemaining === null || r.daysRemaining <= 5 || r.growthPct >= 15
+    );
+    const restockPool = urgentOrNear.length > 0 ? urgentOrNear : report.restockItems;
+
+    const fallbackLowItems = inventory
+      .filter(
+        (item) =>
+          !item.restockPaused &&
+          !restockById.has(item.id) &&
+          item.quantity <= 3 &&
+          item.salePrice > 0
+      )
+      .slice(0, 4);
+
+    type TripLine = {
+      name: string;
+      qtyLabel: string;
+      costUsd: number;
+      statusNote: string;
+      scaleNote?: string;
+    };
+
+    const tripLines: TripLine[] = restockPool.slice(0, 8).map((r) => {
+      const statusNote =
+        r.currentStock <= 0
+          ? 'agotado'
+          : r.daysRemaining !== null
+          ? `queda ~${formatNum(r.daysRemaining, r.daysRemaining < 2 ? 1 : 0)}d`
+          : `stock ${formatNum(r.currentStock, 1)} ${r.unit}`;
+
+      let scaleNote: string | undefined;
+      if (r.recommendedPacks && r.packLabel && r.unitsPerBulk && r.thisWeekSold >= r.unitsPerBulk) {
+        const prevPacks = Math.max(1, Math.round(r.thisWeekSold / r.unitsPerBulk));
+        if (r.recommendedPacks > prevPacks || r.growthPct >= 15) {
+          scaleNote = `salió rápido (~${prevPacks} ${pluralizeBulkEs(r.packLabel, prevPacks)}/sem) → sube a ${r.recommendedPacks} ${pluralizeBulkEs(r.packLabel, r.recommendedPacks)}`;
+        }
+      }
+
+      return {
+        name: r.productName,
+        qtyLabel: r.qtyLabel,
+        costUsd: r.estimatedCostUsd,
+        statusNote,
+        scaleNote,
+      };
+    });
+
+    for (const low of fallbackLowItems) {
+      if (tripLines.length >= 8) break;
+      const hasBulk = Boolean(low.unitsPerBulk && low.unitsPerBulk > 1);
+      const bulkUnit = (low.bulkUnitName || 'bulto').trim().toLowerCase();
+      const targetUnits = hasBulk && low.unitsPerBulk ? low.unitsPerBulk : Math.max(6, Math.ceil(6 - low.quantity));
+      const unitCost = low.costPrice > 0 ? low.costPrice : roundMoney(low.salePrice * 0.72);
+      const estCost =
+        hasBulk && low.bulkCost && low.bulkCost > 0
+          ? roundMoney(low.bulkCost)
+          : roundMoney(targetUnits * unitCost);
+      tripLines.push({
+        name: low.name,
+        qtyLabel: hasBulk ? `1 ${bulkUnit} (${targetUnits} ${low.unit})` : `${targetUnits} ${low.unit}`,
+        costUsd: estCost,
+        statusNote: low.quantity <= 0 ? 'agotado' : `solo ${formatNum(low.quantity, 1)} ${low.unit}`,
+      });
+    }
+
+    if (tripLines.length === 0) {
+      return {
+        intent: 'restock_trip',
+        title: 'Inventario bien surtido para este viaje',
+        summary: `Tus productos activos tienen existencia suficiente para los próximos días. Tu capital disponible es ${formatUsd(report.availableCapitalUsd)}.`,
+        bullets: [
+          'No detecto productos críticos ni por agotarse en los próximos 3–5 días.',
+          ...(report.slowProducts.length > 0
+            ? [
+                `Evita comprar mercancía lenta como ${report.slowProducts
+                  .slice(0, 2)
+                  .map((s) => s.productName)
+                  .join(' y ')} (${formatUsd(report.totalSlowLockedCapitalUsd)} estancados).`,
+              ]
+            : ['Guarda tu efectivo o aprovecha oportunidades puntuales en tus productos de mayor rotación.']),
+        ],
+        highlightBox:
+          'Consejo del administrador: si vas al mayor, compra solo tus productos ancla si consigues mejor costo por bulto.',
+        actions: [
+          { id: 'go_inv', label: 'Revisar Inventarios', kind: 'go_to_inventarios', primary: true },
+          ...(report.slowProducts.length > 0
+            ? [{ id: 'slow_open', label: 'Ver capital estancado', kind: 'open_slow_stock_list' as const }]
+            : []),
+        ],
+        followUpPrompts: [
+          '💵 Revisar caja, sencillo y prioridad de hoy',
+          '🎁 Ármame un combo con lo que poco se vende',
+        ],
+      };
+    }
+
+    const totalCostUsd = roundMoney(tripLines.reduce((sum, l) => sum + l.costUsd, 0));
+    const capitalCoversAll = report.availableCapitalUsd >= totalCostUsd && report.availableCapitalUsd > 0;
+    let runningBudget = Math.max(0, report.availableCapitalUsd);
+    let affordableCount = 0;
+    for (const l of tripLines) {
+      if (l.costUsd <= runningBudget + 0.01) {
+        runningBudget = roundMoney(runningBudget - l.costUsd);
+        affordableCount += 1;
+      } else {
+        break;
+      }
+    }
+
+    const bullets = tripLines.map((l) => {
+      const scaleText = l.scaleNote ? ` · ${l.scaleNote}` : '';
+      return `${l.name}: llevar ${l.qtyLabel} (~${formatUsd(l.costUsd)} · ${l.statusNote}${scaleText})`;
+    });
+
+    if (report.slowProducts.length > 0) {
+      bullets.push(
+        `No reponer en este viaje: ${report.slowProducts
+          .slice(0, 2)
+          .map((s) => `${s.productName} (${s.daysWithoutSale}d sin salir)`)
+          .join(', ')}.`
+      );
+    }
+
+    const whatsappTripText = [
+      `*LISTA DE COMPRA PARA EL VIAJE — ${businessName}*`,
+      `Capital en caja: ${formatUsd(report.availableCapitalUsd)} | Estimado lista: ${formatUsd(totalCostUsd)}`,
+      '',
+      ...tripLines.map((l) => `• ${l.name}: ${l.qtyLabel} (~${formatUsd(l.costUsd)})`),
+    ].join('\n');
+
+    const highlightBox = capitalCoversAll
+      ? `Tu capital en caja (${formatUsd(report.availableCapitalUsd)}) cubre todo este pedido (~${formatUsd(totalCostUsd)}) y te quedan ~${formatUsd(report.availableCapitalUsd - totalCostUsd)} de respaldo para sencillo.`
+      : `Pedido estimado: ${formatUsd(totalCostUsd)} vs. capital en caja ${formatUsd(report.availableCapitalUsd)}. Prioriza los primeros ${Math.max(1, affordableCount)} productos más vendidos y deja reserva de sencillo.`;
+
+    return {
+      intent: 'restock_trip',
+      title: `Lista recomendada para tu viaje (${tripLines.length} prod.)`,
+      summary:
+        'Incluye productos agotados, los que caen en 3–5 días según tu ritmo de venta y ajustes de bultos para tus más vendidos:',
+      bullets,
+      highlightBox,
+      actions: [
+        {
+          id: 'copy_trip',
+          label: 'Copiar lista para el viaje',
+          kind: 'copy_shopping_list',
+          primary: true,
+          copyText: whatsappTripText,
+        },
+        ...(report.restockItems.length > 0
+          ? [{ id: 'open_restock', label: 'Ajustar cantidades', kind: 'open_restock_list' as const }]
+          : []),
+        { id: 'go_inv', label: 'Ver Inventarios', kind: 'go_to_inventarios' },
+      ],
+      followUpPrompts: [
+        '🛑 ¿Qué productos debo dejar de comprar?',
+        '💵 Revisar caja, sencillo y prioridad de hoy',
+      ],
+    };
+  }
+
+  // 2. Stop-Buying / Slow-Stock Cutback Intent
+  if (intent === 'stop_buying') {
+    const pausedItems = inventory.filter((i) => i.restockPaused);
+    if (report.slowProducts.length === 0 && pausedItems.length === 0) {
+      return {
+        intent: 'stop_buying',
+        title: 'Sin frenos críticos de inventario por ahora',
+        summary: `No tienes productos estancados por más de ${report.slowWindowDays} días. Mantén tu capital enfocado en los de mayor rotación diaria.`,
+        bullets: [
+          'Revisa cada semana qué artículos tardan más en moverse antes de repetir pedido.',
+          'Si ves mercancía acumulada, arma un combo o aplica una rebaja rápida antes de que cumpla el mes.',
+        ],
+        actions: [
+          { id: 'go_inv', label: 'Ver Inventarios', kind: 'go_to_inventarios', primary: true },
+        ],
+        followUpPrompts: [
+          '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+          '🎁 Ármame un combo con lo que poco se vende',
+        ],
+      };
+    }
+
+    const topSlow = report.slowProducts[0];
+    const bullets = report.slowProducts.slice(0, 5).map(
+      (sp) =>
+        `${sp.productName}: ${formatUsd(sp.lockedCapitalUsd)} estancados (${sp.daysWithoutSale}d sin salida, stock ${formatNum(sp.currentStock, 1)} ${sp.unit})`
+    );
+    if (pausedItems.length > 0 && bullets.length < 5) {
+      bullets.push(
+        `Ya tienes ${pausedItems.length} producto(s) marcados como «No reponer por ahora».`
+      );
+    }
+
+    return {
+      intent: 'stop_buying',
+      title: `Frena compra en ${report.slowProducts.length || pausedItems.length} producto(s)`,
+      summary:
+        report.slowProducts.length > 0
+          ? `Tienes ${formatUsd(report.totalSlowLockedCapitalUsd)} atrapados en mercancía lenta. No vuelvas a pedirlos hasta recuperar ese dinero:`
+          : 'Ya pausaste la compra de artículos lentos; enfoca tus recursos en vender lo que queda en estante:',
+      bullets,
+      highlightBox:
+        'Plan de rescate: pausa nuevos pedidos, únelos en un combo con un producto estrella o activa una oferta de liquidación.',
+      actions: [
+        ...(topSlow
+          ? [
+              {
+                id: 'discount_slow',
+                label: 'Aplicar oferta',
+                kind: 'apply_discount' as const,
+                primary: true,
+                slowProduct: topSlow,
+              },
+            ]
+          : []),
+        ...(topSlow?.rescueComboPrefill
+          ? [
+              {
+                id: 'combo_slow',
+                label: 'Crear este combo',
+                kind: 'create_combo' as const,
+                comboPrefill: topSlow.rescueComboPrefill,
+              },
+            ]
+          : []),
+        { id: 'open_slow', label: 'Ver todo el estancado', kind: 'open_slow_stock_list' },
+      ],
+      followUpPrompts: [
+        '🎁 Ármame un combo con lo que poco se vende',
+        '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+      ],
+    };
+  }
+
+  // 3. Slow-Moving / Rescue Combo Ideas Intent
+  if (intent === 'slow_combo') {
+    const topSlow = report.slowProducts.find((s) => s.rescueComboPrefill) || report.slowProducts[0];
+    const topDisc = report.comboDiscoveries[0];
+
+    if (topSlow && topSlow.rescueComboPrefill) {
+      const mealCat = getSuggestedMealCategoryForHour(currentHour);
+      const naturalComboName = buildNaturalTowerAiComboName({
+        mealCategory: topSlow.rescueComboPrefill.mealCategory === 'personalizado' ? mealCat : topSlow.rescueComboPrefill.mealCategory,
+        avgHour: currentHour,
+        existingNames: new Set(existingNames),
+        productNames: [topSlow.productName, topSlow.anchorProductName || ''],
+        isRescueCombo: true,
+      });
+      const prefill: SmartAdminComboPrefill = {
+        ...topSlow.rescueComboPrefill,
+        name: naturalComboName,
+      };
+      const compDesc = prefill.components
+        .map((c) => `${formatNum(c.quantity, 1)} ${c.unit} de ${c.productName}`)
+        .join(' + ');
+
+      return {
+        intent: 'slow_combo',
+        title: `Idea de combo: "${prefill.name}"`,
+        summary: `${topSlow.productName} lleva ${topSlow.daysWithoutSale} días sin salir (${formatUsd(topSlow.lockedCapitalUsd)} retenidos). Emparejarlo con ${topSlow.anchorProductName || 'tu producto estrella'} acelera la recuperación:`,
+        bullets: [
+          `Nombre sugerido (editable): ${prefill.name}`,
+          `Incluye: ${compDesc}`,
+          `Precio recomendado: ${formatUsd(prefill.fixedPriceUsd)} (protege tu costo y resulta atractivo para el cliente).`,
+        ],
+        highlightBox:
+          'También puedes aplicar una rebaja directa en mostrador si prefieres venderlo individual más rápido.',
+        actions: [
+          {
+            id: 'create_rescue_combo',
+            label: 'Crear este combo',
+            kind: 'create_combo',
+            primary: true,
+            comboPrefill: prefill,
+          },
+          {
+            id: 'apply_rescue_discount',
+            label: 'Aplicar oferta',
+            kind: 'apply_discount',
+            slowProduct: topSlow,
+          },
+          { id: 'open_slow_all', label: 'Ver estancados', kind: 'open_slow_stock_list' },
+        ],
+        followUpPrompts: [
+          '🛑 ¿Qué productos debo dejar de comprar?',
+          '💵 Revisar caja, sencillo y prioridad de hoy',
+        ],
+      };
+    }
+
+    if (topDisc) {
+      const prefill = topDisc.prefill;
+      const compDesc = prefill.components
+        .map((c) => `${formatNum(c.quantity, 1)} ${c.unit} de ${c.productName}`)
+        .join(' + ');
+      return {
+        intent: 'slow_combo',
+        title: `Combo natural sugerido: "${prefill.name}"`,
+        summary: `Detecté que tus clientes llevan juntos estos productos (${topDisc.count} veces). Armarlo como combo agiliza Caja y sube la venta:`,
+        bullets: [
+          `Nombre sugerido (editable): ${prefill.name}`,
+          `Incluye: ${compDesc}`,
+          `Precio sugerido: ${formatUsd(prefill.fixedPriceUsd)}`,
+        ],
+        actions: [
+          {
+            id: 'create_pattern_combo',
+            label: 'Crear este combo',
+            kind: 'create_combo',
+            primary: true,
+            comboPrefill: prefill,
+          },
+          { id: 'open_all_combos', label: 'Abrir módulo de Combos', kind: 'open_combos' },
+        ],
+        followUpPrompts: [
+          '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+          '💵 Revisar caja, sencillo y prioridad de hoy',
+        ],
+      };
+    }
+
+    // Fallback: pair lowest-turnover available item with top-selling or staple item
+    const available = inventory.filter((i) => i.quantity > 0 && i.salePrice > 0);
+    if (available.length >= 2) {
+      const sortedByRecent = [...available].sort(
+        (a, b) => (a.lastSoldTs || 0) - (b.lastSoldTs || 0)
+      );
+      const slowCand = sortedByRecent[0];
+      const anchorCand =
+        [...available]
+          .reverse()
+          .find((x) => x.id !== slowCand.id && (x.pinnedBestSeller || x.lastSoldTs)) ||
+        available.find((x) => x.id !== slowCand.id)!;
+
+      const mealCat = getSuggestedMealCategoryForHour(currentHour);
+      const naturalName = buildNaturalTowerAiComboName({
+        mealCategory: mealCat,
+        avgHour: currentHour,
+        existingNames: new Set(existingNames),
+        productNames: [slowCand.name, anchorCand.name],
+      });
+      const anchorQty = anchorCand.unit === 'Kg' && anchorCand.salePrice >= 6 ? 0.5 : 1;
+      const normalSum = roundMoney(anchorCand.salePrice * anchorQty + slowCand.salePrice);
+      const costFloor = roundMoney(
+        ((anchorCand.costPrice > 0 ? anchorCand.costPrice : anchorCand.salePrice * 0.72) * anchorQty +
+          (slowCand.costPrice > 0 ? slowCand.costPrice : slowCand.salePrice * 0.72)) *
+          1.05
+      );
+      const suggestedPrice = Math.min(normalSum, Math.max(costFloor, roundMoney(normalSum * 0.9)));
+
+      const prefill: SmartAdminComboPrefill = {
+        name: naturalName,
+        mealCategory: mealCat,
+        pricingMode: 'fixed',
+        fixedPriceUsd: suggestedPrice,
+        components: [
+          {
+            productId: anchorCand.id,
+            productName: anchorCand.name,
+            unit: anchorCand.unit,
+            quantity: anchorQty,
+            unitPriceSnapshot: anchorCand.salePrice,
+          },
+          {
+            productId: slowCand.id,
+            productName: slowCand.name,
+            unit: slowCand.unit,
+            quantity: 1,
+            unitPriceSnapshot: slowCand.salePrice,
+          },
+        ],
+        notes: `Combo sugerido por TORRE IA (${naturalName})`,
+      };
+
+      return {
+        intent: 'slow_combo',
+        title: `Propuesta de combo: "${naturalName}"`,
+        summary:
+          'No tienes mercancía crítica estancada, pero puedes combinar tu producto de menor rotación reciente con uno de salida rápida:',
+        bullets: [
+          `Nombre sugerido (editable): ${naturalName}`,
+          `Incluye: ${anchorQty} ${anchorCand.unit} de ${anchorCand.name} + 1 ${slowCand.unit} de ${slowCand.name}`,
+          `Precio sugerido: ${formatUsd(suggestedPrice)} (vs. ${formatUsd(normalSum)} por separado).`,
+        ],
+        actions: [
+          {
+            id: 'create_fallback_combo',
+            label: 'Crear este combo',
+            kind: 'create_combo',
+            primary: true,
+            comboPrefill: prefill,
+          },
+          { id: 'open_all_combos', label: 'Ver mis combos', kind: 'open_combos' },
+        ],
+        followUpPrompts: [
+          '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+          '💵 Revisar caja, sencillo y prioridad de hoy',
+        ],
+      };
+    }
+
+    return {
+      intent: 'slow_combo',
+      title: 'Agrega al menos 2 productos con stock para armar combos',
+      summary:
+        'Aún faltan productos activos en inventario para combinar un artículo de salida rápida con uno más lento.',
+      bullets: [
+        'Carga tus productos principales (ej. Harina PAN, queso, bebidas, café) en Inventarios.',
+        'Luego pide a TORRE IA un «Combo para el Desayuno», «Combo para el Almuerzo» o «Combo merienda de la tarde».',
+      ],
+      actions: [{ id: 'go_inv', label: 'Ir a Inventarios', kind: 'go_to_inventarios', primary: true }],
+      followUpPrompts: ['💵 Revisar caja, sencillo y prioridad de hoy'],
+    };
+  }
+
+  // 4. Cash & Daily Operations Intent
+  if (intent === 'cash_ops') {
+    const pulse = report.dailyPulse;
+    const lowSencilloUsd = report.availableCapitalUsdPart < 20;
+    const lowSencilloBs = report.availableCapitalBsPart < 500;
+    const sencilloNote =
+      lowSencilloUsd || lowSencilloBs
+        ? `Atención al sencillo: tienes ${formatUsd(report.availableCapitalUsdPart)} y ${formatNum(report.availableCapitalBsPart, 0)} Bs de referencia. Asegura cambio pequeño ($1–$5 y Bs) para no trancar ventas rápidas.`
+        : `Buen respaldo de sencillo (${formatUsd(report.availableCapitalUsdPart)} + ${formatNum(report.availableCapitalBsPart, 0)} Bs) para operar fluido en mostrador.`;
+
+    const bullets = [
+      pulse.paceSummaryLine,
+      sencilloNote,
+      pulse.topPriorityLabel,
+      ...(pulse.peakHoursLabel
+        ? [`Tu franja más movida suele ser ${pulse.peakHoursLabel}: ten combos y cambio listos antes de esa hora.`]
+        : ['Registra cada gasto o retiro aparte para que el arqueo del cierre cuadre exacto.']),
+    ];
+
+    const priorityAction: TowerAiGuideAction | null =
+      report.restockItems.length > 0
+        ? { id: 'prio_restock', label: 'Ver lista de compra', kind: 'open_restock_list' }
+        : report.slowProducts.length > 0
+        ? { id: 'prio_slow', label: 'Ver capital estancado', kind: 'open_slow_stock_list' }
+        : null;
+
+    return {
+      intent: 'cash_ops',
+      title: 'Estado de Caja, Sencillo y Prioridad de Hoy',
+      summary: `Capital en ${report.capitalSourceLabel}: ${formatUsd(report.availableCapitalUsd)}. Así va tu jornada de ${pulse.timeSlotLabel}:`,
+      bullets,
+      highlightBox:
+        'Regla de oro del administrador: mantener sencillo disponible en Caja e impulsar tus combos del horario evita perder ventas rápidas.',
+      actions: [
+        { id: 'go_caja', label: 'Ir a Caja', kind: 'go_to_caja', primary: true },
+        ...(priorityAction ? [priorityAction] : []),
+      ],
+      followUpPrompts: [
+        '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+        '🎁 Ármame un combo con lo que poco se vende',
+      ],
+    };
+  }
+
+  // 5. General / Fallback Guidance
+  const pulse = report.dailyPulse;
+  return {
+    intent: 'general',
+    title: 'Resumen en vivo de tu negocio',
+    summary: `Hoy llevas ${formatUsd(pulse.todaySalesUsd)} (${pulse.todayTxCount} ${pulse.todayTxCount === 1 ? 'venta' : 'ventas'}) y dispones de ${formatUsd(report.availableCapitalUsd)} de capital en caja.`,
+    bullets: [
+      pulse.topPriorityLabel,
+      report.restockItems.length > 0
+        ? `${report.restockItems.length} producto(s) piden reposición pronta según tu velocidad de ventas.`
+        : 'Tus productos de alta salida tienen stock cubierto por ahora.',
+      report.slowProducts.length > 0
+        ? `${report.slowProducts.length} producto(s) acumulan ${formatUsd(report.totalSlowLockedCapitalUsd)} estancados: conviene moverlos con combos u ofertas.`
+        : 'Sin capital estancado crítico en este momento.',
+    ],
+    highlightBox:
+      'Puedes preguntarme qué comprar si vas a la capital, pedir un combo para rotar mercancía lenta o revisar tu sencillo en Caja.',
+    actions: [
+      ...(report.restockItems.length > 0
+        ? [{ id: 'gen_restock', label: 'Ver lista de compra', kind: 'open_restock_list' as const, primary: true }]
+        : [{ id: 'gen_caja', label: 'Ir a Caja', kind: 'go_to_caja' as const, primary: true }]),
+      ...(report.slowProducts.length > 0
+        ? [{ id: 'gen_slow', label: 'Ver estancados', kind: 'open_slow_stock_list' as const }]
+        : []),
+    ],
+    followUpPrompts: [
+      '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+      '🎁 Ármame un combo con lo que poco se vende',
+      '💵 Revisar caja, sencillo y prioridad de hoy',
+      '🛑 ¿Qué productos debo dejar de comprar?',
+    ],
+  };
+}
+
+

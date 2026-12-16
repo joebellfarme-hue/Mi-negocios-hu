@@ -603,15 +603,25 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
         </div>
 
         {fiados.length > 0 && (
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative w-full min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={clientSearch}
               onChange={(e) => setClientSearch(e.target.value)}
               placeholder="Buscar cliente o producto fiado…"
-              className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+              className={`w-full min-h-[40px] pl-9 ${clientSearch ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
             />
+            {clientSearch && (
+              <button
+                type="button"
+                onClick={() => setClientSearch('')}
+                aria-label="Limpiar búsqueda de cliente"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
 
@@ -828,26 +838,38 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="space-y-2 min-w-0">
+          {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+          <div className="flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={prodSearch}
                 onChange={(e) => setProdSearch(e.target.value)}
                 placeholder="Buscar producto o código…"
-                className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className={`w-full min-h-[42px] pl-9 ${prodSearch ? 'pr-8' : 'pr-3'} py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
               />
+              {prodSearch && (
+                <button
+                  type="button"
+                  onClick={() => setProdSearch('')}
+                  aria-label="Limpiar búsqueda de producto"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button
               type="button"
               onClick={() => setScannerTarget('new')}
               title="Escanear varios productos seguidos"
-              className="min-h-[42px] px-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              aria-label="Escanear productos"
+              className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <ScanLine className="w-4 h-4" />
-              <span>Escanear</span>
+              <span className="hidden sm:inline">Escanear</span>
             </button>
           </div>
 

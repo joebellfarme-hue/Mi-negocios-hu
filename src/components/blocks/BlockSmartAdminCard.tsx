@@ -1,9 +1,10 @@
-// BLOCK: SMART_ADMIN_UI & // BLOCK: TOWER_AI_BRANDING & // BLOCK: TOWER_AI_HABIT_ADAPTATION
-import React, { useMemo, useState } from 'react';
+// BLOCK: SMART_ADMIN_UI & // BLOCK: TOWER_AI_BRANDING & // BLOCK: TOWER_AI_HABIT_ADAPTATION & // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
   Clock,
   Layers,
   MessageCircle,
+  MessageSquare,
   Minus,
   PauseCircle,
   Percent,
@@ -19,6 +21,7 @@ import {
   Plus,
   Radio,
   RotateCcw,
+  Send,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -30,15 +33,30 @@ import {
 import {
   ActiveTab,
   InventoryItem,
+  MealCombo,
   OperationalMode,
   SmartAdminComboPrefill,
   SmartAdminInsight,
   SmartAdminSlowProduct,
+  TowerAiAdminGuideSectionId,
+  TowerAiGuideAction,
+  TowerAiGuideResponse,
   TowerAiQuickShortcut,
 } from '../../types';
 import { formatBs, formatNum, formatUsd, parseNum } from '../../utils/format';
 import { buildWhatsappUrl } from '../../utils/invoiceUtils';
-import { SmartAdminReport } from '../../utils/smartAdminEngine';
+import {
+  askTowerAiGuide,
+  SmartAdminReport,
+  TOWER_AI_ADMIN_GUIDE_SECTIONS,
+} from '../../utils/smartAdminEngine';
+
+const TOWER_AI_QUICK_ASK_CHIPS: string[] = [
+  '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+  '🎁 Ármame un combo con lo que poco se vende',
+  '💵 Revisar caja, sencillo y prioridad de hoy',
+  '🛑 ¿Qué productos debo dejar de comprar?',
+];
 
 interface BlockSmartAdminCardProps {
   businessName: string;
@@ -51,6 +69,7 @@ interface BlockSmartAdminCardProps {
   hasHabitEvents?: boolean;
   report: SmartAdminReport;
   inventory: InventoryItem[];
+  combos?: MealCombo[];
   onToggleCollapsed: () => void;
   onChangeSlowWindowDays: (days: number) => void;
   onDismissInsight: (insightId: string) => void;
@@ -109,6 +128,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
   hasHabitEvents = false,
   report,
   inventory,
+  combos = [],
   onToggleCollapsed,
   onChangeSlowWindowDays,
   onDismissInsight,
@@ -138,6 +158,17 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
   const [confirmBelowCost, setConfirmBelowCost] = useState(false);
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [pausingItemId, setPausingItemId] = useState<string | null>(null);
+  // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI
+  const [showAdminGuideModal, setShowAdminGuideModal] = useState(false);
+  const [activeGuideSection, setActiveGuideSection] =
+    useState<TowerAiAdminGuideSectionId>('cash');
+  const [guideViewMode, setGuideViewMode] = useState<'chat' | 'manual'>('chat');
+  const [guideInput, setGuideInput] = useState('');
+  const [guideMessages, setGuideMessages] = useState<
+    Array<{ id: string; query: string; response: TowerAiGuideResponse }>
+  >([]);
+  const [copiedGuideActionId, setCopiedGuideActionId] = useState<string | null>(null);
+  const guideScrollRef = useRef<HTMLDivElement | null>(null);
 
   // BLOCK: SMART_ADMIN_SHOPPING_LIST_UI
   const pluralizePackEs = (label: string, count: number): string => {
@@ -308,8 +339,134 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
       onSwitchMode(insight.targetMode);
       return;
     }
+    if (kind === 'open_admin_guide') {
+      onTrackAction('admin_guide');
+      setActiveGuideSection(insight.adminGuideSection || 'cash');
+      setGuideViewMode(insight.adminGuideSection ? 'manual' : 'chat');
+      setShowAdminGuideModal(true);
+      return;
+    }
     if (kind === 'go_to_tab' && insight.targetTab) {
       onGoToTab(insight.targetTab);
+    }
+  };
+
+  // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI
+  const initialGuideResponse = useMemo(
+    () =>
+      askTowerAiGuide('resumen', {
+        report,
+        inventory,
+        combos,
+        businessName,
+        rate,
+      }),
+    [report, inventory, combos, businessName, rate]
+  );
+
+  const handleAskGuide = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+    onTrackAction('admin_guide_ask');
+    const response = askTowerAiGuide(trimmed, {
+      report,
+      inventory,
+      combos,
+      businessName,
+      rate,
+    });
+    const nextEntry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      query: trimmed,
+      response,
+    };
+    setGuideMessages((prev) => [...prev.slice(-9), nextEntry]);
+    setGuideViewMode('chat');
+    setGuideInput('');
+    setTimeout(() => {
+      if (guideScrollRef.current) {
+        guideScrollRef.current.scrollTop = guideScrollRef.current.scrollHeight;
+      }
+    }, 30);
+  };
+
+  const handleGuideAction = async (action: TowerAiGuideAction) => {
+    if (action.kind === 'copy_shopping_list' && action.copyText) {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(action.copyText);
+        } else {
+          const el = document.createElement('textarea');
+          el.value = action.copyText;
+          el.setAttribute('readonly', '');
+          el.style.position = 'fixed';
+          el.style.opacity = '0';
+          document.body.appendChild(el);
+          el.select();
+          document.execCommand('copy');
+          document.body.removeChild(el);
+        }
+        setCopiedGuideActionId(action.id);
+        setTimeout(() => setCopiedGuideActionId((cur) => (cur === action.id ? null : cur)), 2000);
+        onToast('success', 'Lista para el viaje copiada al portapapeles.');
+      } catch {
+        onToast('error', 'No se pudo copiar la lista automáticamente.');
+      }
+      return;
+    }
+
+    if (action.kind === 'open_restock_list') {
+      setShowAdminGuideModal(false);
+      openRestockModal();
+      return;
+    }
+
+    if (action.kind === 'create_combo' && action.comboPrefill) {
+      if (!isAdmin) {
+        onToast('warning', 'Solo un administrador puede crear o editar combos.');
+        return;
+      }
+      setShowAdminGuideModal(false);
+      onCreateComboFromSuggestion(action.comboPrefill);
+      return;
+    }
+
+    if (action.kind === 'apply_discount' && action.slowProduct) {
+      if (!isAdmin) {
+        onToast('warning', 'Solo un administrador puede modificar precios de productos.');
+        return;
+      }
+      setShowAdminGuideModal(false);
+      openDiscountModal(action.slowProduct);
+      return;
+    }
+
+    if (action.kind === 'open_slow_stock_list') {
+      onTrackAction('slow_stock');
+      setShowAdminGuideModal(false);
+      setShowSlowStockModal(true);
+      return;
+    }
+
+    if (action.kind === 'go_to_caja') {
+      setShowAdminGuideModal(false);
+      onGoToTab('caja');
+      return;
+    }
+
+    if (action.kind === 'go_to_inventarios') {
+      setShowAdminGuideModal(false);
+      onGoToInventarios();
+      return;
+    }
+
+    if (action.kind === 'open_combos') {
+      if (!isAdmin) {
+        onToast('warning', 'Solo un administrador puede crear o editar combos.');
+        return;
+      }
+      setShowAdminGuideModal(false);
+      onOpenCombos();
     }
   };
 
@@ -406,6 +563,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
     report.slowProducts.length > 0 ||
     report.dailyPulse.todayTxCount > 0 ||
     report.dailyPulse.usualDailyAvgUsd > 0 ||
+    inventory.length > 0 ||
     hasDismissedInsights;
 
   if (!hasContent && report.availableCapitalUsd <= 0) {
@@ -502,6 +660,22 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 <span className="hidden sm:inline">Restaurar</span>
               </button>
             )}
+            {/* // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI */}
+            <button
+              type="button"
+              onClick={() => {
+                onTrackAction('admin_guide');
+                setGuideViewMode('chat');
+                setShowAdminGuideModal(true);
+              }}
+              title="Abrir Guía Administrativa Interactiva de TORRE IA"
+              aria-label="Abrir Guía Administrativa"
+              className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              <span className="hidden sm:inline">Guía Admin</span>
+              <span className="sm:hidden">Guía</span>
+            </button>
             <button
               type="button"
               onClick={onToggleCollapsed}
@@ -699,6 +873,9 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                                   insight.primaryActionKind === 'open_route_loadout') && (
                                   <Truck className="w-3.5 h-3.5" />
                                 )}
+                                {insight.primaryActionKind === 'open_admin_guide' && (
+                                  <BookOpen className="w-3.5 h-3.5" />
+                                )}
                                 <span>{insight.primaryActionLabel}</span>
                               </button>
                             )}
@@ -796,7 +973,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               </button>
             </div>
 
-            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+            <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
               {/* Capital Comparison Strip */}
               <div
                 className={`rounded-xl border p-3 text-xs space-y-1.5 ${
@@ -1114,7 +1291,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               </button>
             </div>
 
-            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+            <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
               <div className="rounded-xl border border-orange-400/50 bg-orange-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <span className="text-[var(--text-secondary)]">Capital total estancado: </span>
@@ -1424,6 +1601,478 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI & // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+      {showAdminGuideModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Guía Administrativa Interactiva · TORRE IA"
+        >
+          <div className="w-full max-w-2xl max-h-[92vh] theme-modal rounded-t-3xl sm:rounded-2xl border shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-3.5 sm:px-4 py-3 sm:py-3.5 theme-modal-header flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <MessageSquare className="w-4 h-4 text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">Guía Administrativa · TORRE IA</h3>
+                  <p className="text-[11px] text-slate-300 truncate">
+                    Asistente local con tus datos reales de caja, stock y combos
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdminGuideModal(false)}
+                aria-label="Cerrar Guía Administrativa"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              ref={guideScrollRef}
+              className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1 min-w-0"
+            >
+              {/* Live Store Snapshot */}
+              <div className="grid grid-cols-3 gap-2 text-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/60 p-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] text-[var(--text-muted)]">Capital en Caja</p>
+                  <p className="text-xs sm:text-sm font-bold font-mono-num text-[var(--text-primary)] truncate">
+                    {privacyMode ? '•••' : formatUsd(report.availableCapitalUsd)}
+                  </p>
+                </div>
+                <div className="min-w-0 border-x border-[var(--border-subtle)] px-1">
+                  <p className="text-[10px] text-[var(--text-muted)]">Por Reponer</p>
+                  <p className="text-xs sm:text-sm font-bold font-mono-num text-emerald-700 dark:text-emerald-300 truncate">
+                    {report.restockItems.length} prod.
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] text-[var(--text-muted)]">Estancado</p>
+                  <p className="text-xs sm:text-sm font-bold font-mono-num text-orange-700 dark:text-orange-300 truncate">
+                    {privacyMode ? '•••' : formatUsd(report.totalSlowLockedCapitalUsd)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Interactive Assistant vs. 4-Pillar Manual Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl max-w-full min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setGuideViewMode('chat')}
+                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      guideViewMode === 'chat' ? 'theme-pill-active' : 'theme-pill'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Pregúntale a TORRE IA</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGuideViewMode('manual')}
+                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      guideViewMode === 'manual' ? 'theme-pill-active' : 'theme-pill'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>Manual Práctico</span>
+                  </button>
+                </div>
+                {guideViewMode === 'chat' && guideMessages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGuideMessages([])}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Nueva consulta</span>
+                  </button>
+                )}
+              </div>
+
+              {guideViewMode === 'chat' ? (
+                <div className="space-y-3 min-w-0">
+                  {/* One-Tap Quick-Ask Chips */}
+                  <div className="space-y-1.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Consultas rápidas de un toque:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 min-w-0">
+                      {TOWER_AI_QUICK_ASK_CHIPS.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => handleAskGuide(chip)}
+                          className="min-h-[36px] px-2.5 py-1.5 rounded-xl border theme-btn-outline text-[11px] font-semibold text-left whitespace-normal break-words hover:border-[var(--accent-text)] transition-colors"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Conversation / Live Actionable Cards */}
+                  <div className="space-y-3 min-w-0">
+                    {guideMessages.length === 0 ? (
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-3.5 space-y-2.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-lg bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0">
+                            <Radio className="w-3.5 h-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <h4 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug">
+                              {initialGuideResponse.title}
+                            </h4>
+                          </div>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                          {initialGuideResponse.summary}
+                        </p>
+                        <ul className="space-y-1.5 text-xs text-[var(--text-primary)]">
+                          {initialGuideResponse.bullets.map((line, idx) => (
+                            <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                              <span className="mt-0.5 w-4 h-4 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {idx + 1}
+                              </span>
+                              <span className="min-w-0 break-words">{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {initialGuideResponse.highlightBox && (
+                          <div className="rounded-xl border border-blue-200 dark:border-sky-800/60 bg-blue-50/70 dark:bg-sky-950/30 p-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                            {initialGuideResponse.highlightBox}
+                          </div>
+                        )}
+                        {initialGuideResponse.actions.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {initialGuideResponse.actions.map((act) => (
+                              <button
+                                key={act.id}
+                                type="button"
+                                onClick={() => void handleGuideAction(act)}
+                                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 ${
+                                  act.primary
+                                    ? 'btn-primary-gradient tap-feedback'
+                                    : 'border theme-btn-outline font-semibold'
+                                }`}
+                              >
+                                {act.kind === 'copy_shopping_list' && (
+                                  <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {act.kind === 'create_combo' && (
+                                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {act.kind === 'apply_discount' && (
+                                  <Percent className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {act.kind === 'go_to_caja' && (
+                                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                <span>{act.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      guideMessages.map((msg) => (
+                        <div key={msg.id} className="space-y-2 min-w-0">
+                          {/* User Query Bubble */}
+                          <div className="flex justify-end">
+                            <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-slate-900 text-white dark:bg-indigo-600 px-3 py-2 text-xs font-medium break-words">
+                              {msg.query}
+                            </div>
+                          </div>
+
+                          {/* TORRE IA Actionable Card */}
+                          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-3.5 space-y-2.5 min-w-0">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="w-6 h-6 rounded-lg bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0 mt-0.5">
+                                <Radio className="w-3.5 h-3.5" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug break-words">
+                                  {msg.response.title}
+                                </h4>
+                                <p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-0.5 break-words">
+                                  {msg.response.summary}
+                                </p>
+                              </div>
+                            </div>
+
+                            {msg.response.bullets.length > 0 && (
+                              <ul className="space-y-1.5 text-xs text-[var(--text-primary)]">
+                                {msg.response.bullets.map((line, i) => (
+                                  <li key={i} className="flex items-start gap-2 leading-relaxed">
+                                    <span className="mt-0.5 w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                      {i + 1}
+                                    </span>
+                                    <span className="min-w-0 break-words">{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+
+                            {msg.response.highlightBox && (
+                              <div className="rounded-xl border border-blue-200 dark:border-sky-800/60 bg-blue-50/70 dark:bg-sky-950/30 p-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed break-words">
+                                {msg.response.highlightBox}
+                              </div>
+                            )}
+
+                            {msg.response.actions.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                {msg.response.actions.map((act) => {
+                                  const isCopied = copiedGuideActionId === act.id;
+                                  return (
+                                    <button
+                                      key={act.id}
+                                      type="button"
+                                      onClick={() => void handleGuideAction(act)}
+                                      className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 ${
+                                        act.primary
+                                          ? 'btn-primary-gradient tap-feedback'
+                                          : 'border theme-btn-outline font-semibold'
+                                      }`}
+                                    >
+                                      {act.kind === 'copy_shopping_list' &&
+                                        (isCopied ? (
+                                          <Check className="w-3.5 h-3.5 shrink-0" />
+                                        ) : (
+                                          <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                                        ))}
+                                      {act.kind === 'create_combo' && (
+                                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'apply_discount' && (
+                                        <Percent className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'open_restock_list' && (
+                                        <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'open_slow_stock_list' && (
+                                        <Tag className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'go_to_caja' && (
+                                        <Wallet className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      <span>{isCopied ? 'Lista copiada' : act.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {msg.response.followUpPrompts.length > 0 && (
+                              <div className="pt-2 border-t border-[var(--border-subtle)]/70 space-y-1.5">
+                                <span className="block text-[10px] font-semibold text-[var(--text-muted)]">
+                                  Seguir preguntando:
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {msg.response.followUpPrompts.map((fp) => (
+                                    <button
+                                      key={fp}
+                                      type="button"
+                                      onClick={() => handleAskGuide(fp)}
+                                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/60 hover:border-[var(--accent-text)] text-[11px] font-semibold text-[var(--text-primary)] text-left whitespace-normal break-words transition-colors"
+                                    >
+                                      {fp}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Section Tabs (4-Pillar Practical Manual) */}
+                  <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl overflow-x-auto max-w-full">
+                    {TOWER_AI_ADMIN_GUIDE_SECTIONS.map((sec) => (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setActiveGuideSection(sec.id)}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          activeGuideSection === sec.id ? 'theme-pill-active' : 'theme-pill'
+                        }`}
+                      >
+                        {sec.title}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Active Section Card */}
+                  {(() => {
+                    const activeSec =
+                      TOWER_AI_ADMIN_GUIDE_SECTIONS.find((s) => s.id === activeGuideSection) ||
+                      TOWER_AI_ADMIN_GUIDE_SECTIONS[0];
+                    return (
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-4 space-y-3">
+                        <div>
+                          <h4 className="text-sm font-bold text-[var(--text-primary)]">
+                            {activeSec.title}
+                          </h4>
+                          <p className="text-xs text-[var(--text-secondary)]">{activeSec.subtitle}</p>
+                        </div>
+
+                        <ul className="space-y-2 text-xs text-[var(--text-primary)]">
+                          {activeSec.checklist.map((line, i) => (
+                            <li key={i} className="flex items-start gap-2 leading-relaxed">
+                              <span className="mt-0.5 w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {i + 1}
+                              </span>
+                              <span>{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="rounded-xl border border-blue-200 dark:border-sky-800/60 bg-blue-50/70 dark:bg-sky-950/30 p-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                          <strong className="text-[var(--text-primary)]">Consejo práctico: </strong>
+                          {activeSec.practicalExample}
+                        </div>
+
+                        {/* Direct Contextual Action */}
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {activeSec.id === 'cash' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAdminGuideModal(false);
+                                onGoToTab('caja');
+                              }}
+                              className="min-h-[36px] px-3 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <Wallet className="w-3.5 h-3.5" />
+                              <span>Ir a Caja</span>
+                            </button>
+                          )}
+                          {activeSec.id === 'restock' && (
+                            <>
+                              {report.restockItems.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowAdminGuideModal(false);
+                                    openRestockModal();
+                                  }}
+                                  className="min-h-[36px] px-3 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                                >
+                                  <ClipboardList className="w-3.5 h-3.5" />
+                                  <span>Abrir Lista de Compra</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowAdminGuideModal(false);
+                                  onGoToInventarios();
+                                }}
+                                className="min-h-[36px] px-3 rounded-xl border theme-btn-outline text-xs font-semibold"
+                              >
+                                Ver Inventarios
+                              </button>
+                            </>
+                          )}
+                          {activeSec.id === 'capital' && (
+                            <>
+                              {report.slowProducts.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowAdminGuideModal(false);
+                                    setShowSlowStockModal(true);
+                                  }}
+                                  className="min-h-[36px] px-3 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                                >
+                                  <Tag className="w-3.5 h-3.5" />
+                                  <span>Ver Capital Estancado</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowAdminGuideModal(false);
+                                  onOpenCombos();
+                                }}
+                                className="min-h-[36px] px-3 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center gap-1.5"
+                              >
+                                <Layers className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                                <span>Crear Combo / Oferta</span>
+                              </button>
+                            </>
+                          )}
+                          {activeSec.id === 'sales' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAdminGuideModal(false);
+                                onOpenCombos();
+                              }}
+                              className="min-h-[36px] px-3 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <Layers className="w-3.5 h-3.5" />
+                              <span>Administrar Combos por Horario</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+
+            {/* Bottom Input / Footer */}
+            {guideViewMode === 'chat' ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAskGuide(guideInput);
+                }}
+                className="px-3 sm:px-4 py-2.5 sm:py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-card-muted)] flex items-center gap-2 shrink-0 min-w-0"
+              >
+                <input
+                  type="text"
+                  value={guideInput}
+                  onChange={(e) => setGuideInput(e.target.value)}
+                  placeholder="Ej: Voy a la capital, ¿qué me recomiendas comprar?"
+                  aria-label="Escribe tu pregunta para TORRE IA"
+                  className="min-w-0 flex-1 theme-input rounded-xl px-3 py-2 text-xs sm:text-sm min-h-[42px]"
+                />
+                <button
+                  type="submit"
+                  disabled={!guideInput.trim()}
+                  aria-label="Enviar consulta a TORRE IA"
+                  className="min-h-[42px] px-3 sm:px-4 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 tap-feedback"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Preguntar</span>
+                </button>
+              </form>
+            ) : (
+              <div className="px-3.5 sm:px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-card-muted)] flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] text-[var(--text-muted)] truncate">
+                  TORRE IA · Manual de administración
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminGuideModal(false)}
+                  className="min-h-[38px] px-4 rounded-xl btn-primary-gradient text-xs font-bold shrink-0"
+                >
+                  Entendido
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </>

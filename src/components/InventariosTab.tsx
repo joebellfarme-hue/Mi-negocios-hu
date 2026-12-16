@@ -2042,10 +2042,10 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         <div
           className={`order-1 lg:order-2 ${
             isAdmin ? 'lg:col-span-7' : 'lg:col-span-12'
-          } surface-card rounded-2xl p-4 sm:p-5 space-y-4`}
+          } surface-card rounded-2xl p-3 sm:p-5 space-y-3 sm:space-y-4 min-w-0`}
         >
           {!isAdmin && (
-            <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
+            <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
               <Lock className="w-4 h-4 text-slate-400 shrink-0" />
               <span>
                 Modo consulta (Cajero): consulta precios ($ y Bs) y existencias al instante. Solo el Administrador edita inventario.
@@ -2053,12 +2053,12 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
               <h2 className="text-base font-bold text-slate-900">
                 Mis Inventarios ({filteredList.length})
               </h2>
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap max-w-full">
                 {onOpenRouteLoadout && (
                   <button
                     type="button"
@@ -2140,63 +2140,77 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-1.5 w-full sm:w-auto flex-wrap">
-              <button
-                type="button"
-                onClick={() => setLowStockOnly((prev) => !prev)}
-                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  lowStockOnly
-                    ? 'border-amber-300 bg-amber-50 text-amber-800'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {lowStockOnly ? 'Solo bajo stock' : `Bajo (${invSummary.lowOrEmpty})`}
-              </button>
-              {invSummary.expiringOrExpired > 0 && (
+
+            {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 <button
                   type="button"
-                  onClick={() => setExpiringOnly((prev) => !prev)}
-                  className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                    expiringOnly
-                      ? 'border-red-300 bg-red-50 text-red-700'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  onClick={() => setLowStockOnly((prev) => !prev)}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    lowStockOnly
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <CalendarClock className="w-3.5 h-3.5" />
-                  <span>Por vencer FIFO ({invSummary.expiringOrExpired})</span>
+                  {lowStockOnly ? 'Solo bajo stock' : `Bajo (${invSummary.lowOrEmpty})`}
                 </button>
-              )}
-              {deadStockEntries.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setDeadStockOnly((prev) => !prev)}
-                  className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                    deadStockOnly
-                      ? 'border-orange-400 bg-orange-100 text-orange-900'
-                      : 'border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100'
-                  }`}
-                >
-                  <span>Hueso 30d+ ({deadStockEntries.length})</span>
-                </button>
-              )}
-              {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
-              <div className="flex items-center gap-1.5 flex-1 min-w-[165px] sm:w-52">
+                {invSummary.expiringOrExpired > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setExpiringOnly((prev) => !prev)}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                      expiringOnly
+                        ? 'border-red-300 bg-red-50 text-red-700'
+                        : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    }`}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    <span>Por vencer FIFO ({invSummary.expiringOrExpired})</span>
+                  </button>
+                )}
+                {deadStockEntries.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDeadStockOnly((prev) => !prev)}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                      deadStockOnly
+                        ? 'border-orange-400 bg-orange-100 text-orange-900'
+                        : 'border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100'
+                    }`}
+                  >
+                    <span>Hueso 30d+ ({deadStockEntries.length})</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 w-full sm:w-64 min-w-0 shrink-0">
                 <div className="relative flex-1 min-w-0">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar nombre o código…"
-                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className={`w-full min-h-[40px] pl-9 ${search ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setScannerTarget('search')}
                   title="Buscar producto escaneando código"
                   aria-label="Escanear código para buscar"
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 shrink-0 transition-colors"
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 shrink-0 transition-colors"
                 >
                   <ScanLine className="w-4 h-4" />
                 </button>

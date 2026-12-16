@@ -627,14 +627,15 @@ export const Block4RouteLoadoutModal: React.FC<Block4RouteLoadoutProps> = ({
                   </button>
                 </div>
 
-                <div className="relative">
-                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+                <div className="relative w-full min-w-0">
+                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={prodSearch}
                     onChange={(e) => setProdSearch(e.target.value)}
                     placeholder="Buscar producto para cargar..."
-                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border theme-input text-sm"
+                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border theme-input text-xs sm:text-sm"
                   />
                 </div>
 

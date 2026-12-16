@@ -2308,16 +2308,17 @@ export const CajaTab: React.FC<CajaTabProps> = ({
           )}
         </section>
 
+        {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
         <div
-          className={`order-1 lg:order-2 lg:col-span-5 surface-card rounded-2xl p-4 sm:p-5 space-y-3.5 ${
+          className={`order-1 lg:order-2 lg:col-span-5 surface-card rounded-2xl p-3 sm:p-5 space-y-3 sm:space-y-3.5 min-w-0 ${
             justCompletedSale ? 'animate-sale-flash' : ''
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">
               {opMode === 'street' ? 'Caja Rápida / Ruta' : 'Factura / Registro de Caja'}
             </h2>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
               <div className="inline-flex rounded-lg border theme-pill-group p-0.5">
                 <button
                   type="button"
@@ -2367,8 +2368,8 @@ export const CajaTab: React.FC<CajaTabProps> = ({
           </div>
 
           {/* CRM Client Input with Quick Autocomplete */}
-          <div className="relative space-y-1">
-            <div className="flex gap-1.5">
+          <div className="relative space-y-1 min-w-0">
+            <div className="flex gap-1.5 w-full min-w-0">
               <input
                 type="text"
                 value={clientName}
@@ -2380,7 +2381,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   if (customers.length > 0) setShowClientSuggestions(true);
                 }}
                 placeholder="Cliente o Razón Social (opcional)"
-                className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               {customers.length > 0 && (
                 <button
@@ -2651,10 +2652,11 @@ export const CajaTab: React.FC<CajaTabProps> = ({
             </div>
           )}
 
-          <div className="space-y-2">
-            <div className="flex gap-1.5 sm:gap-2">
+          <div className="space-y-2 min-w-0">
+            {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+            <div className="flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
               <div className="relative flex-1 min-w-0">
-                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={prodSearch}
@@ -2673,8 +2675,18 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                     }
                   }}
                   placeholder="Buscar nombre, código o dicta por voz…"
-                  className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl border theme-input text-xs sm:text-sm"
+                  className={`w-full min-h-[44px] pl-9 ${prodSearch ? 'pr-8' : 'pr-3'} py-2 rounded-xl border theme-input text-xs sm:text-sm`}
                 />
+                {prodSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setProdSearch('')}
+                    aria-label="Limpiar búsqueda de producto"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <VoiceSearchButton
                 onTranscript={handleVoiceSearchResult}
@@ -2685,10 +2697,10 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                 onClick={() => setShowBarcodeScanner(true)}
                 title="Escáner múltiple de códigos de barras con cámara"
                 aria-label="Escanear códigos de barras"
-                className="min-h-[44px] px-3 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <ScanLine className="w-4 h-4 text-[var(--accent-text)]" />
-                <span className="hidden xs:inline sm:inline">Escanear</span>
+                <span className="hidden sm:inline">Escanear</span>
               </button>
             </div>
 
@@ -3906,15 +3918,26 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   <option value="all">Todo</option>
                 </select>
               </div>
-              <div className="relative w-full sm:w-56">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+              <div className="relative w-full sm:w-56 min-w-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Buscar factura, cliente o pago…"
-                  className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className={`w-full min-h-[40px] pl-9 ${searchTerm ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    aria-label="Limpiar búsqueda de movimientos"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 

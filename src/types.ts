@@ -700,13 +700,14 @@ export interface SecurityCameraLink {
   notes?: string;
 }
 
-// BLOCK: SMART_ADMIN_ENGINE
+// BLOCK: SMART_ADMIN_ENGINE & // BLOCK: TOWER_AI_ADMIN_GUIDE
 export type SmartAdminInsightType =
   | 'combo_discovery'
   | 'combo_star'
   | 'restock_capital'
   | 'slow_stock'
-  | 'habit_adaptation';
+  | 'habit_adaptation'
+  | 'admin_advice';
 
 export type SmartAdminActionKind =
   | 'create_combo'
@@ -716,7 +717,10 @@ export type SmartAdminActionKind =
   | 'open_slow_stock_list'
   | 'switch_mode'
   | 'open_route_loadout'
+  | 'open_admin_guide'
   | 'go_to_tab';
+
+export type TowerAiAdminGuideSectionId = 'cash' | 'restock' | 'capital' | 'sales';
 
 export interface SmartAdminComboPrefill {
   name: string;
@@ -803,6 +807,7 @@ export interface SmartAdminInsight {
   slowProduct?: SmartAdminSlowProduct;
   targetMode?: OperationalMode;
   targetTab?: ActiveTab;
+  adminGuideSection?: TowerAiAdminGuideSectionId;
 }
 
 export interface SmartAdminHabitEvent {
@@ -847,6 +852,44 @@ export interface TowerAiDailyPulse {
   timeSlotLabel: 'mañana' | 'tarde' | 'noche';
   preferredModeForSlot: OperationalMode | null;
   preferredModeLabelForSlot: string | null;
+}
+
+// BLOCK: TOWER_AI_INTERACTIVE_GUIDE
+export type TowerAiGuideIntent =
+  | 'restock_trip'
+  | 'slow_combo'
+  | 'cash_ops'
+  | 'stop_buying'
+  | 'general';
+
+export type TowerAiGuideActionKind =
+  | 'copy_shopping_list'
+  | 'open_restock_list'
+  | 'create_combo'
+  | 'apply_discount'
+  | 'open_slow_stock_list'
+  | 'go_to_caja'
+  | 'go_to_inventarios'
+  | 'open_combos';
+
+export interface TowerAiGuideAction {
+  id: string;
+  label: string;
+  kind: TowerAiGuideActionKind;
+  primary?: boolean;
+  copyText?: string;
+  comboPrefill?: SmartAdminComboPrefill;
+  slowProduct?: SmartAdminSlowProduct;
+}
+
+export interface TowerAiGuideResponse {
+  intent: TowerAiGuideIntent;
+  title: string;
+  summary: string;
+  bullets: string[];
+  highlightBox?: string;
+  actions: TowerAiGuideAction[];
+  followUpPrompts: string[];
 }
 
 

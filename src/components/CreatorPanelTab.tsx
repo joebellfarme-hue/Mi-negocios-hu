@@ -34,6 +34,7 @@ import {
   Trash2,
   Users,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   APP_PROMO_MAX_ACCOUNTS,
@@ -1516,24 +1517,35 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Remote Cloud Licenses List */}
-            <div className="lg:col-span-8 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+            {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+            <div className="lg:col-span-8 surface-card rounded-2xl p-3 sm:p-5 space-y-4 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <ShieldCheck className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
+                  <h2 className="text-base font-bold text-[var(--text-primary)] truncate">
                     Control Remoto de Licencias (Nube)
                   </h2>
                 </div>
 
-                <div className="relative w-full sm:w-56">
-                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="relative w-full sm:w-56 min-w-0">
+                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar cliente o correo…"
-                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border theme-input text-xs"
+                    className={`w-full min-h-[40px] pl-9 ${search ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border theme-input text-xs sm:text-sm`}
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Limpiar búsqueda de licencias"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2235,30 +2247,41 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             </form>
 
             {/* Sold Accounts Inventory List */}
-            <div className="lg:col-span-8 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+            {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+            <div className="lg:col-span-8 surface-card rounded-2xl p-3 sm:p-5 space-y-4 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <BookOpenCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
+                  <h2 className="text-base font-bold text-[var(--text-primary)] truncate">
                     Historial de Cuentas Vendidas
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-52">
-                    <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+                  <div className="relative flex-1 min-w-0 sm:w-52">
+                    <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={soldSearch}
                       onChange={(e) => setSoldSearch(e.target.value)}
                       placeholder="Buscar cliente, código…"
-                      className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border theme-input text-xs"
+                      className={`w-full min-h-[40px] pl-9 ${soldSearch ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border theme-input text-xs sm:text-sm`}
                     />
+                    {soldSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSoldSearch('')}
+                        aria-label="Limpiar búsqueda de cuentas vendidas"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={handleExportSoldCsv}
-                    className="min-h-[38px] px-3 py-1.5 inline-flex items-center gap-1.5 rounded-xl theme-btn-primary text-xs font-semibold transition-colors shrink-0"
+                    className="min-h-[40px] px-3 py-1.5 inline-flex items-center gap-1.5 rounded-xl theme-btn-primary text-xs font-semibold transition-colors shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>CSV</span>
@@ -2747,34 +2770,44 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
 
           {/* Developer Messages Inbox */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <MailCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900 truncate">
                   Historial de Mensajes ({developerMessages.length})
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 {unreadMessagesCount > 0 && (
                   <button
                     type="button"
                     disabled={msgUpdatingId === '__all__'}
                     onClick={handleMarkAllUnreadAsRead}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 disabled:opacity-50 transition-colors"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 disabled:opacity-50 transition-colors"
                   >
                     Marcar todos leídos
                   </button>
                 )}
-                <div className="relative w-full sm:w-56">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="relative w-full sm:w-56 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={msgSearch}
                     onChange={(e) => setMsgSearch(e.target.value)}
                     placeholder="Buscar negocio, código, texto…"
-                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className={`w-full min-h-[40px] pl-9 ${msgSearch ? 'pr-8' : 'pr-3'} py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`}
                   />
+                  {msgSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setMsgSearch('')}
+                      aria-label="Limpiar búsqueda de mensajes"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
