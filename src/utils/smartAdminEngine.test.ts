@@ -621,7 +621,7 @@ test('TOWER AI Module 4 detects peak hours, ranked quick shortcuts, and street m
   });
 
   assert.equal(habits.preferredModeForHour, 'street');
-  assert.equal(habits.preferredModeLabelForSlot, 'Ambulante / Ruta / Encuesta Comercial');
+  assert.equal(habits.preferredModeLabelForSlot, 'Ambulante / Ruta / Puesto Comercial');
   assert.equal(habits.peakHoursLabel, '08:00–11:00');
   assert.equal(habits.quickShortcuts[0].id, 'route_loadout');
   assert.ok(habits.quickShortcuts.some((s) => s.id === 'fia'));
@@ -638,10 +638,10 @@ test('TOWER AI Module 4 detects peak hours, ranked quick shortcuts, and street m
 
   const habitInsight = report.insights.find((i) => i.type === 'habit_adaptation');
   assert.ok(habitInsight);
-  assert.equal(habitInsight?.badge, 'Rutina TOWER AI');
+  assert.equal(habitInsight?.badge, 'Rutina TORRE IA');
   assert.equal(habitInsight?.primaryActionKind, 'switch_mode');
   assert.equal(habitInsight?.secondaryActionKind, 'open_route_loadout');
-  assert.match(habitInsight?.message || '', /Ambulante \/ Ruta/i);
+  assert.match(habitInsight?.message || '', /Puesto Comercial/i);
 });
 
 test('TOWER AI Daily Executive Pulse compares today pace vs usual average and surfaces #1 priority', () => {

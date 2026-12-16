@@ -1946,7 +1946,7 @@ export default function App() {
       saveSmartAdminHabits(smartAdminScopeKey, next);
       return next;
     });
-    pushToast('info', 'Hábitos y rutinas de TOWER AI reiniciados.');
+    pushToast('info', 'Hábitos y rutinas de TORRE IA reiniciados.');
   }, [smartAdminScopeKey, pushToast]);
 
   const smartAdminReport = useMemo(() => {
@@ -2762,10 +2762,11 @@ export default function App() {
         ...prev,
         business: prev.business ? { ...prev.business, opMode: nextMode } : prev.business,
       }));
+      // // BLOCK: MODE_LABEL_PUESTO_COMERCIAL
       pushToast(
         'info',
         nextMode === 'street'
-          ? 'Modo Ambulante / Ruta / Encuesta Comercial activado (simulación)'
+          ? 'Modo Ambulante / Ruta / Puesto Comercial activado (simulación)'
           : 'Modo Local / Negocio / Abasto activado (simulación)'
       );
       return;
@@ -2790,7 +2791,7 @@ export default function App() {
       pushToast(
         'info',
         nextMode === 'street'
-          ? 'Modo Ambulante / Ruta / Encuesta Comercial activado'
+          ? 'Modo Ambulante / Ruta / Puesto Comercial activado'
           : 'Modo Local / Negocio / Abasto activado'
       );
     } catch (err) {
@@ -4521,18 +4522,19 @@ export default function App() {
       : 'grid-cols-3';
 
   return (
-    <div className={`${opMode === 'street' ? 'street-mode ' : ''}min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-20 md:pb-8`}>
+    /* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */
+    <div className={`${opMode === 'street' ? 'street-mode ' : ''}min-h-screen w-full max-w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-16 sm:pb-20 md:pb-8`}>
       {/* Top Bar Contract: Brand | Nav Links | Primary Actions (zero horizontal overflow on mobile) */}
       <header className="sticky top-0 z-30 theme-header backdrop-blur-md border-b border-[var(--border-subtle)]">
         <HolidayAccentStrip holidayId={effectiveHoliday} />
-        <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
+        <div className="max-w-6xl mx-auto px-2.5 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
             <BrandLogoBadge
               logoData={business?.logoData}
               businessName={business?.name || 'Mi Negocio Móvil'}
-              sizeClass="w-8 h-8"
+              sizeClass="w-7 h-7 sm:w-8 sm:h-8"
             />
-            <h1 className="font-display text-sm sm:text-base font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap truncate max-w-[95px] sm:max-w-[185px]">
+            <h1 className="font-display text-sm sm:text-base font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap truncate max-w-[125px] min-[390px]:max-w-[155px] sm:max-w-[185px]">
               {business?.name || 'Mi Negocio Móvil'}
             </h1>
             <HolidayHeaderBadge holidayId={effectiveHoliday} />
@@ -4605,7 +4607,7 @@ export default function App() {
             )}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 relative">
             <button
               type="button"
               onClick={() => {
@@ -4613,7 +4615,7 @@ export default function App() {
                 setSupportModalOpen(true);
               }}
               title="Mensajes al desarrollador y referidos"
-              className={`relative inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`relative inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[38px] sm:min-w-0 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 unreadClientMessages.length > 0
                   ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
                   : 'theme-btn-outline'
@@ -4664,7 +4666,7 @@ export default function App() {
               onClick={() => setRateConverterOpen(true)}
               title="Conversor rápido $ ↔ Bs y Tasa"
               aria-label="Abrir conversor de tasa y calculadora dólares a bolívares"
-              className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] font-mono-num whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] hover:bg-[var(--bg-hover)] text-[11px] sm:text-xs font-semibold text-[var(--text-primary)] font-mono-num whitespace-nowrap shrink-0 transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
               <span>{formatNum(activeRate, 2)} Bs</span>
@@ -4686,7 +4688,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Más opciones"
-              className="sm:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border theme-btn-outline transition-colors"
+              className="sm:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg border theme-btn-outline transition-colors"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -4697,7 +4699,7 @@ export default function App() {
                   className="sm:hidden fixed inset-0 z-40"
                   onClick={() => setMobileMenuOpen(false)}
                 />
-                {/* // BLOCK: MODE_SWITCHER */}
+                {/* // BLOCK: MODE_SWITCHER & // BLOCK: MODE_LABEL_PUESTO_COMERCIAL */}
                 <div className="sm:hidden absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-1.5rem)] theme-modal border rounded-xl shadow-lg p-1.5 space-y-1">
                   <button
                     type="button"
@@ -4711,7 +4713,7 @@ export default function App() {
                     <span className="leading-snug">
                       {opMode === 'street'
                         ? 'Cambiar a Local / Negocio / Abasto'
-                        : 'Cambiar a Ambulante / Ruta / Encuesta Comercial'}
+                        : 'Cambiar a Ambulante / Ruta / Puesto Comercial'}
                     </span>
                   </button>
                   <button
@@ -4825,10 +4827,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Contextual shift + [BLOCK 2: Mode Switcher] + trial info strip below header */}
-      <div className="max-w-6xl mx-auto px-4 pt-3 pb-2 flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-500">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span>
+      {/* Contextual shift + [BLOCK 2: Mode Switcher] + trial info strip below header (// BLOCK: RESPONSIVE_VIEWPORT_SCALE) */}
+      <div className="max-w-6xl mx-auto px-2.5 sm:px-4 pt-2 sm:pt-3 pb-1.5 sm:pb-2 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 text-xs text-slate-500 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
+          <span className="min-w-0 break-words">
             Turno: <strong className="text-slate-800">{currentStaff.name}</strong> ·{' '}
             {currentStaff.role === 'admin' ? 'Administrador' : 'Cajero'} ·{' '}
             <span className="font-semibold text-blue-700">
@@ -4853,7 +4855,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => {
@@ -4893,7 +4895,7 @@ export default function App() {
                 : 'Buscar actualización'}
             </span>
           </button>
-          <span className="truncate">
+          <span className="truncate max-w-full">
             {isCloud && firebaseUser
               ? privacyMode
                 ? maskEmailForPrivacy(firebaseUser.email)
@@ -4904,7 +4906,7 @@ export default function App() {
       </div>
 
       {/* Main Content */}
-      <main className="max-w-6xl mx-auto px-4 py-3">
+      <main className="max-w-6xl mx-auto px-2.5 sm:px-4 py-2 sm:py-3 min-w-0">
         <PWAInstallBanner />
         {/* // BLOCK: SMART_ADMIN_UI & // BLOCK: SMART_ADMIN_UPSELL_CARD & // BLOCK: TOWER_AI_BRANDING */}
         {(activeTab === 'caja' || activeTab === 'inv') &&
@@ -4986,7 +4988,7 @@ export default function App() {
                   nonce: Date.now(),
                   category: 'activacion',
                   showPayments: true,
-                  message: `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TOWER AI (Tu Administradora Inteligente) por $${SMART_ADMIN_PRICE_USD} USD.\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `,
+                  message: `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TORRE IA (Tu Administradora Inteligente) por $${SMART_ADMIN_PRICE_USD} USD.\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `,
                 });
                 setSupportInitialTab('message');
                 setSupportModalOpen(true);
@@ -6244,64 +6246,64 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar (// BLOCK: RESPONSIVE_VIEWPORT_SCALE) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 theme-nav-bar backdrop-blur-md border-t border-[var(--border-subtle)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
-        <div className={`grid ${mobileGridClass} h-16 items-center`}>
+        <div className={`grid ${mobileGridClass} h-14 sm:h-16 items-center`}>
           <button
             type="button"
             onClick={() => handleSelectTab('caja')}
-            className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
+            className={`relative flex flex-col items-center justify-center h-full min-w-0 px-0.5 text-[10px] font-semibold transition-colors ${
               activeTab === 'caja' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             {activeTab === 'caja' && (
               <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--accent-primary)]" />
             )}
-            <CircleDollarSign className="w-5 h-5 mb-0.5" />
-            <span>Caja</span>
+            <CircleDollarSign className="w-[18px] h-[18px] sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full leading-none">Caja</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleSelectTab('inv')}
-            className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
+            className={`relative flex flex-col items-center justify-center h-full min-w-0 px-0.5 text-[10px] font-semibold transition-colors ${
               activeTab === 'inv' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             {activeTab === 'inv' && (
               <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--accent-primary)]" />
             )}
-            <Package className="w-5 h-5 mb-0.5" />
-            <span>Inventarios</span>
+            <Package className="w-[18px] h-[18px] sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full leading-none">Inventarios</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleSelectTab('fia')}
-            className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
+            className={`relative flex flex-col items-center justify-center h-full min-w-0 px-0.5 text-[10px] font-semibold transition-colors ${
               activeTab === 'fia' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             {activeTab === 'fia' && (
               <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--accent-primary)]" />
             )}
-            <Handshake className="w-5 h-5 mb-0.5" />
-            <span>Fiados</span>
+            <Handshake className="w-[18px] h-[18px] sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+            <span className="truncate max-w-full leading-none">Fiados</span>
           </button>
 
           {currentStaff.role === 'admin' && (
             <button
               type="button"
               onClick={() => handleSelectTab('set')}
-              className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
+              className={`relative flex flex-col items-center justify-center h-full min-w-0 px-0.5 text-[10px] font-semibold transition-colors ${
                 activeTab === 'set' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
               }`}
             >
               {activeTab === 'set' && (
                 <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--accent-primary)]" />
               )}
-              <Settings className="w-5 h-5 mb-0.5" />
-              <span>Ajustes</span>
+              <Settings className="w-[18px] h-[18px] sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+              <span className="truncate max-w-full leading-none">Ajustes</span>
             </button>
           )}
 
@@ -6309,17 +6311,17 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleSelectTab('creator')}
-              className={`relative flex flex-col items-center justify-center h-full text-[10px] font-semibold transition-colors ${
+              className={`relative flex flex-col items-center justify-center h-full min-w-0 px-0.5 text-[10px] font-semibold transition-colors ${
                 activeTab === 'creator' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
               }`}
             >
               {activeTab === 'creator' && (
                 <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--accent-primary)]" />
               )}
-              <ShieldCheck className="w-5 h-5 mb-0.5" />
-              <span>Licencias</span>
+              <ShieldCheck className="w-[18px] h-[18px] sm:w-5 sm:h-5 mb-0.5 shrink-0" />
+              <span className="truncate max-w-full leading-none">Licencias</span>
               {unreadCreatorMessages.length > 0 && (
-                <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+                <span className="absolute top-1 right-1.5 sm:top-1.5 sm:right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
                   {unreadCreatorMessages.length}
                 </span>
               )}

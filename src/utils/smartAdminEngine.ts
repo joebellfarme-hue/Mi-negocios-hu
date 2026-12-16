@@ -1474,9 +1474,10 @@ export function analyzeUserHabits(params: {
     seenIds.add(def.id);
   }
 
+  // // BLOCK: MODE_LABEL_PUESTO_COMERCIAL
   const preferredModeLabelForSlot =
     preferredModeForSlot === 'street'
-      ? 'Ambulante / Ruta / Encuesta Comercial'
+      ? 'Ambulante / Ruta / Puesto Comercial'
       : preferredModeForSlot === 'store'
       ? 'Local / Negocio / Abasto'
       : null;
@@ -1847,15 +1848,15 @@ export function generateSmartAdminReport(params: {
     });
   }
 
-  // 4. User Habit Adaptation (// BLOCK: TOWER_AI_HABIT_ADAPTATION)
+  // 4. User Habit Adaptation (// BLOCK: TOWER_AI_HABIT_ADAPTATION & // BLOCK: TOWER_AI_BRANDING)
   if (preferredModeForHour) {
     const isStreet = preferredModeForHour === 'street';
-    const shortModeLabel = isStreet ? 'Ambulante / Ruta' : 'Local / Negocio / Abasto';
+    const shortModeLabel = isStreet ? 'Ambulante / Ruta / Puesto Comercial' : 'Local / Negocio / Abasto';
     insights.push({
       id: `habit_mode_${preferredModeForHour}_${getWindowSlotFromHour(new Date(nowMs).getHours())}`,
       type: 'habit_adaptation',
       priority: 86,
-      badge: 'Rutina TOWER AI',
+      badge: 'Rutina TORRE IA',
       title: isStreet ? 'Sueles operar en Ruta a esta hora' : 'Sueles operar en Local a esta hora',
       message: isStreet
         ? `Sueles operar en ${shortModeLabel} a esta hora (${preferredModeMatches} veces recientes) — ¿cambiar modo o revisar carga del día?`

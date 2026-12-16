@@ -118,10 +118,12 @@ function isAddonOrMaintenanceSale(
   return (
     pm.includes('mantenimiento') ||
     pm.includes('ia admin') ||
+    pm.includes('torre ia') ||
     pm.includes('tower ai') ||
     pm.includes('asistente ia') ||
     ak.startsWith('ia5-') ||
     ak.includes('ia admin') ||
+    ak.includes('torre ia') ||
     ak.includes('tower ai') ||
     (Number(s.amountUsd) > 0 && Number(s.amountUsd) <= SMART_ADMIN_PRICE_USD)
   );
@@ -551,26 +553,26 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
           contact: lic.email,
           accessMode: 'cloud',
           deviceCode: lic.deviceCode,
-          activationKey: `TOWER AI ($${SMART_ADMIN_PRICE_USD})`,
+          activationKey: `TORRE IA ($${SMART_ADMIN_PRICE_USD})`,
           amountUsd: SMART_ADMIN_PRICE_USD,
-          paymentMethod: `TOWER AI ($${SMART_ADMIN_PRICE_USD})`,
-          notes: `TOWER AI · Tu Administradora Inteligente habilitada`,
+          paymentMethod: `TORRE IA ($${SMART_ADMIN_PRICE_USD})`,
+          notes: `TORRE IA · Tu Administradora Inteligente habilitada`,
         });
       }
       if (msgToResolve && nextEnabled) {
         await updateDeveloperMessage(msgToResolve.id, {
           status: 'resolved',
-          reply: `¡Listo! Ya activamos TOWER AI (Tu Administradora Inteligente) en tu cuenta (${lic.businessName}). Recarga o abre Caja/Inventarios para empezar a usarla.`,
+          reply: `¡Listo! Ya activamos TORRE IA (Tu Administradora Inteligente) en tu cuenta (${lic.businessName}). Recarga o abre Caja/Inventarios para empezar a usarla.`,
         });
       }
       onToast(
         'success',
         nextEnabled
-          ? `TOWER AI activado para ${lic.businessName}`
-          : `TOWER AI revocado para ${lic.businessName}`
+          ? `TORRE IA activado para ${lic.businessName}`
+          : `TORRE IA revocado para ${lic.businessName}`
       );
     } catch {
-      onToast('error', 'No se pudo actualizar el acceso de TOWER AI.');
+      onToast('error', 'No se pudo actualizar el acceso de TORRE IA.');
     } finally {
       setSmartAdminTogglingId(null);
     }
@@ -587,8 +589,8 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     setSaleActivationKey(generatedKey.trim());
     if (offlinePlan === 'smart_admin') {
       setSaleAmountStr(String(SMART_ADMIN_PRICE_USD));
-      setSalePaymentMethod(`TOWER AI ($${SMART_ADMIN_PRICE_USD})`);
-      setSaleNotes(`Complemento TOWER AI · Administradora Inteligente ($${SMART_ADMIN_PRICE_USD})`);
+      setSalePaymentMethod(`TORRE IA ($${SMART_ADMIN_PRICE_USD})`);
+      setSaleNotes(`Complemento TORRE IA · Administradora Inteligente ($${SMART_ADMIN_PRICE_USD})`);
     } else {
       setSaleAmountStr(String(pricing.currentPriceUsd));
       setSalePaymentMethod('Pago Móvil');
@@ -1049,7 +1051,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
       ...prev,
       [msg.id]:
         plan === 'smart_admin'
-          ? `¡Pago confirmado! Tu llave IA5 para activar TOWER AI (Tu Administradora Inteligente) es: ${key}`
+          ? `¡Pago confirmado! Tu llave IA5 para activar TORRE IA (Tu Administradora Inteligente) es: ${key}`
           : `¡Pago confirmado! Tu llave de activación permanente es: ${key}`,
     }));
     onToast('success', `Llave ${key} lista en la respuesta`);
@@ -1305,8 +1307,8 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             </div>
           </div>
 
-          {/* // BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING */}
-          <div className="surface-card rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5 space-y-4">
+          {/* // BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING & // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+          <div className="surface-card rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-5 space-y-3.5 sm:space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
                 <span className="w-9 h-9 rounded-xl bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0">
@@ -1315,7 +1317,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
-                      Despliegue Controlado: TOWER AI
+                      Despliegue Controlado: TORRE IA
                     </h2>
                     <span className="text-xs font-mono-num text-[var(--text-secondary)]">
                       {smartAdminEnabledCount} activos · Add-on ${SMART_ADMIN_PRICE_USD} USD
@@ -1328,7 +1330,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                    Para usuarios estándar TOWER AI permanece oculta con propuesta de ${SMART_ADMIN_PRICE_USD} USD hasta que la habilites aquí o mediante llave IA5.
+                    Para usuarios estándar TORRE IA permanece oculta con propuesta de ${SMART_ADMIN_PRICE_USD} USD hasta que la habilites aquí o mediante llave IA5.
                   </p>
                 </div>
               </div>
@@ -1336,7 +1338,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleSmartAdminDevPreview(!smartAdminDevPreview)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors shrink-0 ${
+                className={`w-full sm:w-auto min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0 text-center ${
                   smartAdminDevPreview
                     ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                     : 'border theme-btn-outline'
@@ -1344,13 +1346,13 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
               >
                 {smartAdminDevPreview ? (
                   <>
-                    <Eye className="w-4 h-4" />
-                    <span>Vista Previa TOWER AI: ACTIVA (Mi Cuenta)</span>
+                    <Eye className="w-4 h-4 shrink-0" />
+                    <span>Vista Previa TORRE IA: ACTIVA (Mi Cuenta)</span>
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" />
-                    <span>Probar Vista Previa TOWER AI (Mi Cuenta)</span>
+                    <EyeOff className="w-4 h-4 shrink-0" />
+                    <span>Probar Vista Previa TORRE IA (Mi Cuenta)</span>
                   </>
                 )}
               </button>
@@ -1360,7 +1362,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
               <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>Solicitudes pendientes de TOWER AI (${SMART_ADMIN_PRICE_USD} USD)</span>
+                  <span>Solicitudes pendientes de TORRE IA (${SMART_ADMIN_PRICE_USD} USD)</span>
                 </div>
                 <div className="space-y-2">
                   {pendingSmartAdminRequests.map((reqMsg) => {
@@ -1388,7 +1390,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
                           {matched ? (
                             <button
                               type="button"
@@ -1396,7 +1398,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                               onClick={() => handleToggleSmartAdmin(matched, true, true, reqMsg)}
                               className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
                             >
-                              {busyToggle ? 'Activando…' : `Aprobar y Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                              {busyToggle ? 'Activando…' : `Aprobar y Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                             </button>
                           ) : reqMsg.deviceCode ? (
                             <button
@@ -1435,11 +1437,11 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-              <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl w-fit">
+              <div className="flex flex-wrap items-center gap-1 p-1 theme-pill-group rounded-xl max-w-full sm:w-fit">
                 {(
                   [
                     { id: 'all', label: `Todos (${cloudClientLicenses.length})` },
-                    { id: 'enabled', label: `TOWER AI Activa (${smartAdminEnabledCount})` },
+                    { id: 'enabled', label: `TORRE IA Activa (${smartAdminEnabledCount})` },
                     {
                       id: 'locked',
                       label: `Bloqueados (${Math.max(0, cloudClientLicenses.length - smartAdminEnabledCount)})`,
@@ -1450,7 +1452,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => setSmartRolloutFilter(t.id)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                    className={`min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
                       smartRolloutFilter === t.id ? 'theme-pill-active' : 'theme-pill'
                     }`}
                   >
@@ -1465,7 +1467,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   type="text"
                   value={smartRolloutSearch}
                   onChange={(e) => setSmartRolloutSearch(e.target.value)}
-                  placeholder="Filtrar cliente para TOWER AI…"
+                  placeholder="Filtrar cliente para TORRE IA…"
                   className="w-full min-h-[36px] pl-8 pr-3 py-1 rounded-xl border theme-input text-xs"
                 />
               </div>
@@ -1483,9 +1485,9 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   return (
                     <div
                       key={`rollout_${lic.id}`}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/50 px-3 py-2.5 flex items-center justify-between gap-2"
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/50 px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-[var(--text-primary)] truncate">
                           {lic.businessName}
                         </p>
@@ -1503,7 +1505,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                             : 'btn-primary-gradient'
                         }`}
                       >
-                        {busyToggle ? '…' : enabled ? 'TOWER AI Activa · Revocar' : `Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                        {busyToggle ? '…' : enabled ? 'TORRE IA Activa · Revocar' : `Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                       </button>
                     </div>
                   );
@@ -1627,7 +1629,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                 lic.smartAdminEnabled ? 'text-indigo-700' : 'text-slate-400'
                               }`}
                             >
-                              {lic.smartAdminEnabled ? 'TOWER AI: Activa' : 'TOWER AI: Bloqueada'}
+                              {lic.smartAdminEnabled ? 'TORRE IA: Activa' : 'TORRE IA: Bloqueada'}
                             </p>
                           </div>
                         </div>
@@ -1752,8 +1754,8 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                               {smartAdminTogglingId === lic.id
                                 ? 'Guardando…'
                                 : lic.smartAdminEnabled
-                                ? 'Revocar TOWER AI'
-                                : `Activar TOWER AI ($${SMART_ADMIN_PRICE_USD})`}
+                                ? 'Revocar TORRE IA'
+                                : `Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                             </span>
                           </button>
                         </div>
@@ -1810,7 +1812,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                       Licencia Completa (${pricing.currentPriceUsd} - Permanente)
                     </option>
                     <option value="smart_admin">
-                      TOWER AI · Administradora IA (${SMART_ADMIN_PRICE_USD} - Add-on)
+                      TORRE IA · Administradora IA (${SMART_ADMIN_PRICE_USD} - Add-on)
                     </option>
                     <option value="trial7">Extender Prueba (+7 días)</option>
                   </select>
@@ -2151,15 +2153,15 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     <option value="Binance / USDT">Binance / USDT</option>
                     <option value="Transferencia">Transferencia</option>
                     <option value="Mantenimiento ($1/mes)">Mantenimiento ($1/mes)</option>
-                    <option value={`TOWER AI ($${SMART_ADMIN_PRICE_USD})`}>
-                      TOWER AI (${SMART_ADMIN_PRICE_USD})
+                    <option value={`TORRE IA ($${SMART_ADMIN_PRICE_USD})`}>
+                      TORRE IA (${SMART_ADMIN_PRICE_USD})
                     </option>
                     <option value="Otro">Otro</option>
                   </select>
                 </div>
               </div>
 
-              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
+              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
                 {pricing.isPromoActive && (
                   <button
                     type="button"
@@ -2188,12 +2190,12 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   type="button"
                   onClick={() => {
                     setSaleAmountStr(String(SMART_ADMIN_PRICE_USD));
-                    setSalePaymentMethod(`TOWER AI ($${SMART_ADMIN_PRICE_USD})`);
-                    setSaleNotes('Complemento TOWER AI');
+                    setSalePaymentMethod(`TORRE IA ($${SMART_ADMIN_PRICE_USD})`);
+                    setSaleNotes('Complemento TORRE IA');
                   }}
                   className="min-h-[32px] px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-semibold hover:bg-indigo-100 transition-colors"
                 >
-                  TOWER AI (${SMART_ADMIN_PRICE_USD})
+                  TORRE IA (${SMART_ADMIN_PRICE_USD})
                 </button>
                 <button
                   type="button"
@@ -2976,7 +2978,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                 >
                                   <Brain className="w-3.5 h-3.5" />
                                   <span>
-                                    Activar TOWER AI (${SMART_ADMIN_PRICE_USD}) y Resolver
+                                    Activar TORRE IA (${SMART_ADMIN_PRICE_USD}) y Resolver
                                   </span>
                                 </button>
                               )}

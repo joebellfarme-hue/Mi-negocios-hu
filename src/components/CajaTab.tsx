@@ -1917,7 +1917,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                     value={cajaQrInput}
                     onChange={(e) => setCajaQrInput(e.target.value)}
                     placeholder="Escanea o escribe código QR (ej. PED-104 o MN-PED:...)"
-                    className="flex-1 min-w-[200px] min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num"
+                    className="flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px] min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono-num"
                   />
                   <button
                     type="button"
@@ -2054,13 +2054,14 @@ export const CajaTab: React.FC<CajaTabProps> = ({
       {/* Mobile-First Workspace Grid: Factura is FIRST on mobile (order-1), LEFT on desktop (lg:order-2 lg:col-span-5) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Non-Checkout Summary & Operations Accordion: BELOW checkout on mobile (order-2), TOP on desktop (lg:order-1 lg:col-span-12) */}
-        <section className="order-2 lg:order-1 lg:col-span-12 space-y-3">
-          <div className="surface-card rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5">
+        {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+        <section className="order-2 lg:order-1 lg:col-span-12 space-y-2.5 sm:space-y-3 min-w-0">
+          <div className="surface-card rounded-2xl p-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setShowFinancialSummary((prev) => !prev)}
               aria-expanded={showFinancialSummary}
-              className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-between sm:justify-start gap-2.5 px-3 py-2 rounded-xl border theme-btn-outline transition-colors text-left"
+              className="min-h-[42px] sm:min-h-[44px] flex-1 sm:flex-initial min-w-0 inline-flex items-center justify-between sm:justify-start gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border theme-btn-outline transition-colors text-left"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
@@ -2080,12 +2081,12 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </span>
             </button>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
               {onOpenRouteLoadout && (
                 <button
                   type="button"
                   onClick={onOpenRouteLoadout}
-                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors shrink-0 whitespace-nowrap tap-feedback ${
+                  className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold transition-colors shrink-0 whitespace-nowrap tap-feedback ${
                     activeRouteLoadout
                       ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                       : opMode === 'street'
@@ -2211,7 +2212,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </div>
 
               {/* Active Drawer Cash Strip */}
-              <div className="surface-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="surface-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <Wallet className="w-4 h-4 text-blue-600 shrink-0" />
                   <div className="min-w-0">
@@ -2237,55 +2238,55 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 font-mono-num shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-mono-num shrink-0 max-w-full">
                   <span className="text-[11px] font-sans font-semibold text-slate-500">
                     Esperado en caja:
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-800">
+                  <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-800">
                     {formatUsd(liveDrawerExpectation.expectedCashUsd)}
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-blue-800">
+                  <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-blue-800">
                     {formatNum(liveDrawerExpectation.expectedCashBs, 2)} Bs
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="surface-card rounded-2xl p-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                <div className="surface-card rounded-2xl p-3 sm:p-4 min-w-0">
                   <p className="text-xs font-medium text-[var(--text-secondary)]">Ingresos (Ventas)</p>
-                  <p className="mt-1 text-lg sm:text-xl font-bold font-mono-num text-emerald-600">
+                  <p className="mt-1 text-lg sm:text-xl font-bold font-mono-num text-emerald-600 truncate">
                     {formatUsd(totals.inc)}
                   </p>
-                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5">
+                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5 truncate">
                     {formatNum(totals.incBs, 2)} Bs
                   </p>
                 </div>
 
-                <div className="surface-card rounded-2xl p-4">
+                <div className="surface-card rounded-2xl p-3 sm:p-4 min-w-0">
                   <p className="text-xs font-medium text-[var(--text-secondary)]">Gastos / Compras</p>
-                  <p className="mt-1 text-lg sm:text-xl font-bold font-mono-num text-red-600">
+                  <p className="mt-1 text-lg sm:text-xl font-bold font-mono-num text-red-600 truncate">
                     {formatUsd(totals.exp)}
                   </p>
-                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5">
+                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5 truncate">
                     {formatNum(totals.expBs, 2)} Bs
                   </p>
                 </div>
 
-                <div className="surface-card rounded-2xl p-4">
+                <div className="surface-card rounded-2xl p-3 sm:p-4 min-w-0">
                   <p className="text-xs font-medium text-[var(--text-secondary)]">Balance Caja</p>
                   <p
-                    className={`mt-1 text-lg sm:text-xl font-bold font-mono-num ${
+                    className={`mt-1 text-lg sm:text-xl font-bold font-mono-num truncate ${
                       totals.bal >= 0 ? 'text-[var(--text-primary)]' : 'text-red-600'
                     }`}
                   >
                     {formatUsd(totals.bal)}
                   </p>
-                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5">
+                  <p className="text-xs font-mono-num text-[var(--text-muted)] mt-0.5 truncate">
                     {formatNum(totals.balBs, 2)} Bs
                   </p>
                 </div>
 
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4">
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 sm:p-4 min-w-0">
                   <p className="text-xs font-medium text-emerald-800">Ganancia Neta Real</p>
                   <p
                     className={`mt-1 text-lg sm:text-xl font-bold font-mono-num text-emerald-700 ${

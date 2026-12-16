@@ -414,17 +414,17 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
 
   return (
     <>
-      {/* // BLOCK: TOWER_AI_BRANDING & // BLOCK: TOWER_AI_HABIT_ADAPTATION */}
+      {/* // BLOCK: TOWER_AI_BRANDING & // BLOCK: TOWER_AI_HABIT_ADAPTATION & // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
       <section
-        aria-label="TOWER AI · Tu Administradora Inteligente"
+        aria-label="TORRE IA · Tu Administradora Inteligente"
         className="surface-card rounded-2xl border border-[var(--border-subtle)] overflow-hidden mb-3"
       >
         {/* Crisp Control-Tower Header Strip */}
-        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-card-muted)]/70">
+        <div className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-card-muted)]/70">
           <button
             type="button"
             onClick={onToggleCollapsed}
-            className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+            className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left flex-1"
           >
             <span className="w-8 h-8 rounded-xl bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0">
               <Radio className="w-4 h-4" />
@@ -432,7 +432,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm">
                 <h2 className="font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
-                  TOWER AI
+                  TORRE IA
                 </h2>
                 <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                 <span className="text-[11px] font-semibold text-[var(--text-secondary)] truncate">
@@ -464,7 +464,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
             {report.slowProducts.length > 0 && (
               <button
                 type="button"
@@ -473,7 +473,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                   setShowSlowStockModal(true);
                 }}
                 title={`Ver capital estancado (${formatUsd(report.totalSlowLockedCapitalUsd)})`}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <Tag className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
                 <span className="hidden sm:inline">Estancado</span>
@@ -484,7 +484,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               <button
                 type="button"
                 onClick={openRestockModal}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <ClipboardList className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span className="hidden sm:inline">Lista Compra</span>
@@ -506,7 +506,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               type="button"
               onClick={onToggleCollapsed}
               aria-expanded={!collapsed}
-              className="min-h-[34px] px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1"
+              className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1"
             >
               <span>{collapsed ? 'Abrir' : 'Ocultar'}</span>
               {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -514,17 +514,17 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
           </div>
         </div>
 
-        {/* Collapsible TOWER AI Body */}
+        {/* Collapsible TORRE IA Body */}
         {!collapsed && (
-          <div className="p-3 sm:p-3.5 space-y-3 border-t border-[var(--border-subtle)] transition-opacity duration-200">
-            {/* // BLOCK: TOWER_AI_HABIT_ADAPTATION — Daily Executive Pulse ("Resumen TOWER AI") */}
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/45 p-3 space-y-2.5">
+          <div className="p-2.5 sm:p-3.5 space-y-2.5 sm:space-y-3 border-t border-[var(--border-subtle)] transition-opacity duration-200">
+            {/* // BLOCK: TOWER_AI_HABIT_ADAPTATION — Daily Executive Pulse ("Resumen TORRE IA") */}
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/45 p-2.5 sm:p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Activity className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                      <span className="font-bold text-[var(--text-primary)]">Resumen TOWER AI</span>
+                      <span className="font-bold text-[var(--text-primary)]">Resumen TORRE IA</span>
                       <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                       <span
                         className={`font-mono-num font-semibold ${
@@ -542,14 +542,14 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 </div>
 
                 {report.dailyPulse.peakHoursLabel && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono-num">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono-num flex-wrap">
                     <Clock className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
                     <span>Pico: {report.dailyPulse.peakHoursLabel}</span>
                     {report.dailyPulse.preferredModeLabelForSlot && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="font-sans">
-                          {report.dailyPulse.preferredModeForSlot === 'street' ? 'Ruta' : 'Local'} ({report.dailyPulse.timeSlotLabel})
+                          {report.dailyPulse.preferredModeForSlot === 'street' ? 'Ruta / Puesto' : 'Local'} ({report.dailyPulse.timeSlotLabel})
                         </span>
                       </>
                     )}
@@ -558,8 +558,8 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]/70">
-                <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
-                  <span className="font-semibold text-[var(--text-primary)] truncate">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-[11px]">
+                  <span className="font-semibold text-[var(--text-primary)] break-words">
                     {report.dailyPulse.topPriorityLabel}
                   </span>
                   {topPriorityInsight?.primaryActionKind && topPriorityInsight.primaryActionLabel && (
@@ -577,14 +577,14 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 </div>
 
                 {report.quickShortcuts.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                     <span className="text-[10px] text-[var(--text-muted)]">Accesos:</span>
                     {report.quickShortcuts.map((sc) => (
                       <button
                         key={sc.id}
                         type="button"
                         onClick={() => handleShortcutClick(sc)}
-                        className="min-h-[28px] px-2.5 py-0.5 rounded-lg border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[28px] px-2 sm:px-2.5 py-0.5 rounded-lg border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <span>{sc.label}</span>
                       </button>
@@ -596,8 +596,8 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
 
             {/* Filter & Window Bar */}
             <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-              <span className="text-[var(--text-secondary)] flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              <span className="text-[var(--text-secondary)] flex items-center gap-1 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                 <span>Prioridades activas según tus ventas, stock, capital y rutina:</span>
               </span>
               <div className="inline-flex items-center gap-1.5 flex-wrap">
@@ -630,7 +630,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
             {visibleInsights.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border-subtle)] px-3 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                 <span>
-                  A medida que registres ventas e inventario, TOWER AI detectará combos frecuentes, reposición con control de capital, capital estancado y hábitos por horario.
+                  A medida que registres ventas e inventario, TORRE IA detectará combos frecuentes, reposición con control de capital, capital estancado y hábitos por horario.
                 </span>
                 {hasDismissedInsights && (
                   <button
@@ -768,20 +768,20 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
         )}
       </section>
 
-      {/* // BLOCK: SMART_ADMIN_SHOPPING_LIST_UI */}
+      {/* // BLOCK: SMART_ADMIN_SHOPPING_LIST_UI & // BLOCK: TOWER_AI_BRANDING */}
       {showRestockModal && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Lista de Compra · TOWER AI"
+          aria-label="Lista de Compra · TORRE IA"
         >
           <div className="w-full max-w-xl max-h-[90vh] theme-modal rounded-t-3xl sm:rounded-2xl border shadow-2xl overflow-hidden flex flex-col">
             <div className="px-4 py-3.5 theme-modal-header flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold truncate">Lista de Compra · TOWER AI</h3>
+                  <h3 className="text-sm font-bold truncate">Lista de Compra · TORRE IA</h3>
                   <p className="text-[11px] text-slate-300 truncate">
                     Velocidad semanal, ajuste por agotamiento y cruce real con capital
                   </p>

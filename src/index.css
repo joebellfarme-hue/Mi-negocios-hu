@@ -177,6 +177,27 @@ html.theme-comercio-pro {
 }
 
 @layer base {
+  /* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  /* Fluid proportional auto-scaling for standard Android/iOS viewports (320px–430px)
+     so 360dp screens match wide-viewport ergonomics without shrinking >=431px/desktop */
+  @media (max-width: 430px) {
+    html {
+      font-size: 14.25px;
+    }
+  }
+
+  @media (max-width: 375px) {
+    html {
+      font-size: 13.5px;
+    }
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-canvas);

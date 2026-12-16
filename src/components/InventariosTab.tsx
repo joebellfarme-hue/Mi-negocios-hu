@@ -1880,7 +1880,8 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
               <label className="block text-[11px] font-semibold text-slate-600">
                 Nivel de Calidad / Categoría de Precio (opcional)
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setQualityTier('')}
@@ -2178,8 +2179,9 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
                   <span>Hueso 30d+ ({deadStockEntries.length})</span>
                 </button>
               )}
-              <div className="flex items-center gap-1.5 flex-1 sm:w-52">
-                <div className="relative flex-1">
+              {/* // BLOCK: RESPONSIVE_VIEWPORT_SCALE */}
+              <div className="flex items-center gap-1.5 flex-1 min-w-[165px] sm:w-52">
+                <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
@@ -2202,7 +2204,7 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl overflow-x-auto max-w-full">
             {(['Todos', ...allCategories] as const).map((cat) => (
               <button
                 key={cat}
@@ -2245,14 +2247,14 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Inventory Valuation KPIs (non-customer-facing summary moved below active catalog) */}
-      <section className="space-y-3">
-        <div className="surface-card rounded-2xl p-3 sm:px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* Collapsible Inventory Valuation KPIs (// BLOCK: RESPONSIVE_VIEWPORT_SCALE) */}
+      <section className="space-y-2.5 sm:space-y-3 min-w-0">
+        <div className="surface-card rounded-2xl p-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setShowValuationSummary((prev) => !prev)}
             aria-expanded={showValuationSummary}
-            className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-between sm:justify-start gap-2.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-left"
+            className="min-h-[42px] sm:min-h-[44px] flex-1 sm:flex-initial min-w-0 inline-flex items-center justify-between sm:justify-start gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-left"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
@@ -2287,19 +2289,19 @@ export const InventariosTab: React.FC<InventariosTabProps> = ({
         </div>
 
         {showValuationSummary && (
-          <div className={`grid grid-cols-2 ${isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
-            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <div className={`grid grid-cols-2 ${isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2 sm:gap-3`}>
+            <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 min-w-0">
               <p className="text-xs font-medium text-slate-500">Productos</p>
               <p className="mt-1 text-lg sm:text-xl font-bold font-mono-num text-slate-900">
                 {invSummary.totalItems}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                 {allCategories.length} categorías activas
               </p>
             </div>
 
             {isAdmin && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 min-w-0">
                 <p className="text-xs font-medium text-slate-500">Capital Invertido (Costo)</p>
                 <p
                   className={`mt-1 text-lg sm:text-xl font-bold font-mono-num text-slate-900 ${

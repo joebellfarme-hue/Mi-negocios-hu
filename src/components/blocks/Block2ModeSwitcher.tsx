@@ -11,7 +11,7 @@ import React from 'react';
 import { Check, Store, Truck } from 'lucide-react';
 import { OperationalMode } from '../../types';
 
-// BLOCK: MODE_SWITCHER
+// BLOCK: MODE_SWITCHER & // BLOCK: MODE_LABEL_PUESTO_COMERCIAL & // BLOCK: RESPONSIVE_VIEWPORT_SCALE
 export const QuickModeToggle: React.FC<{
   opMode: OperationalMode;
   onChangeMode: (next: OperationalMode) => void;
@@ -19,7 +19,7 @@ export const QuickModeToggle: React.FC<{
 }> = ({ opMode, onChangeMode, disabled }) => {
   return (
     <div
-      className="max-w-full flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-xl border theme-pill-group shrink-0"
+      className="w-full sm:w-auto max-w-full flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-xl border theme-pill-group min-w-0"
       role="group"
       aria-label="Modo de operación"
     >
@@ -27,7 +27,7 @@ export const QuickModeToggle: React.FC<{
         type="button"
         disabled={disabled}
         onClick={() => onChangeMode('store')}
-        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
+        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-normal min-[410px]:whitespace-nowrap min-w-0 max-w-full flex-1 sm:flex-initial leading-tight text-center tap-feedback ${
           opMode === 'store' ? 'theme-pill-active' : 'theme-pill'
         }`}
       >
@@ -38,12 +38,12 @@ export const QuickModeToggle: React.FC<{
         type="button"
         disabled={disabled}
         onClick={() => onChangeMode('street')}
-        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tap-feedback ${
+        className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-normal min-[410px]:whitespace-nowrap min-w-0 max-w-full flex-1 sm:flex-initial leading-tight text-center tap-feedback ${
           opMode === 'street' ? 'theme-pill-active' : 'theme-pill'
         }`}
       >
         <Truck className="w-3.5 h-3.5 shrink-0" />
-        <span>Ambulante / Ruta / Encuesta Comercial</span>
+        <span>Ambulante / Ruta / Puesto Comercial</span>
       </button>
     </div>
   );
@@ -55,7 +55,7 @@ export const ModeSwitcherPanel: React.FC<{
   canSyncCloudDefault: boolean;
 }> = ({ opMode, onChangeMode, canSyncCloudDefault }) => {
   return (
-    <section id="block-2-opmode" className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+    <section id="block-2-opmode" className="surface-card rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4">
       <div>
         <p className="text-xs font-medium text-[var(--text-muted)]">Bloque 2 · Modo de Operación</p>
         <h2 className="text-base font-bold text-[var(--text-primary)] mt-0.5">
@@ -68,17 +68,17 @@ export const ModeSwitcherPanel: React.FC<{
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => onChangeMode('store')}
           aria-pressed={opMode === 'store'}
-          className={`text-left rounded-xl p-4 border-2 transition-all tap-feedback space-y-2 ${
+          className={`text-left rounded-xl p-3 sm:p-4 border-2 transition-all tap-feedback space-y-2 min-w-0 ${
             opMode === 'store' ? 'theme-option-card-active' : 'theme-option-card'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)] min-w-0">
               <span
                 className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 ${
                   opMode === 'store'
@@ -88,10 +88,10 @@ export const ModeSwitcherPanel: React.FC<{
               >
                 <Store className="w-4 h-4" />
               </span>
-              Local / Negocio / Abasto
+              <span className="leading-snug">Local / Negocio / Abasto</span>
             </span>
             {opMode === 'store' && (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)]">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)] shrink-0">
                 <Check className="w-4 h-4 text-emerald-500" />
                 Activo
               </span>
@@ -106,12 +106,12 @@ export const ModeSwitcherPanel: React.FC<{
           type="button"
           onClick={() => onChangeMode('street')}
           aria-pressed={opMode === 'street'}
-          className={`text-left rounded-xl p-4 border-2 transition-all tap-feedback space-y-2 ${
+          className={`text-left rounded-xl p-3 sm:p-4 border-2 transition-all tap-feedback space-y-2 min-w-0 ${
             opMode === 'street' ? 'theme-option-card-active' : 'theme-option-card'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)] min-w-0">
               <span
                 className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 ${
                   opMode === 'street'
@@ -121,10 +121,10 @@ export const ModeSwitcherPanel: React.FC<{
               >
                 <Truck className="w-4 h-4" />
               </span>
-              Ambulante / Ruta / Encuesta Comercial
+              <span className="leading-snug">Ambulante / Ruta / Puesto Comercial</span>
             </span>
             {opMode === 'street' && (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)]">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent-text)] shrink-0">
                 <Check className="w-4 h-4 text-emerald-500" />
                 Activo
               </span>

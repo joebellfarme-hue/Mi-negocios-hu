@@ -589,7 +589,7 @@ export function applyOfflineActivationKey(rawKey: string): {
   if (check.plan === 'smart_admin' && current.smartAdminEnabled) {
     return {
       ok: false,
-      message: 'TOWER AI ya está activo en este dispositivo.',
+      message: 'TORRE IA ya está activo en este dispositivo.',
     };
   }
 
@@ -618,7 +618,7 @@ export function applyOfflineActivationKey(rawKey: string): {
     ok: true,
     message:
       check.plan === 'smart_admin'
-        ? 'TOWER AI (Tu Administradora Inteligente) activado en este dispositivo.'
+        ? 'TORRE IA (Tu Administradora Inteligente) activado en este dispositivo.'
         : check.plan === 'full'
         ? 'Licencia completa activada permanentemente.'
         : 'Período de prueba extendido por 7 días adicionales.',
@@ -732,6 +732,7 @@ export function isSmartAdminActivationRequestMessage(msg: DeveloperMessage): boo
   const text = `${msg.message || ''}`.toLowerCase();
   return (
     text.includes(SMART_ADMIN_REQUEST_TAG.toLowerCase()) ||
+    text.includes('torre ia') ||
     text.includes('tower ai') ||
     text.includes('asistente administradora') ||
     text.includes('ia administradora') ||
