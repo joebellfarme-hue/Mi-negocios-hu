@@ -712,7 +712,7 @@ export interface SecurityCameraLink {
   notes?: string;
 }
 
-// BLOCK: SMART_ADMIN_ENGINE & // BLOCK: TOWER_AI_ADMIN_GUIDE
+// BLOCK: SMART_ADMIN_ENGINE & // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_DATA_AUDITOR & // BLOCK: TOWER_AI_APP_TUTOR
 export type SmartAdminInsightType =
   | 'combo_discovery'
   | 'combo_star'
@@ -720,7 +720,8 @@ export type SmartAdminInsightType =
   | 'slow_stock'
   | 'habit_adaptation'
   | 'admin_advice'
-  | 'micro_retail_alert';
+  | 'micro_retail_alert'
+  | 'data_audit';
 
 export type SmartAdminActionKind =
   | 'create_combo'
@@ -731,9 +732,61 @@ export type SmartAdminActionKind =
   | 'switch_mode'
   | 'open_route_loadout'
   | 'open_admin_guide'
+  | 'open_data_auditor'
+  | 'open_update_guide'
   | 'go_to_tab';
 
 export type TowerAiAdminGuideSectionId = 'cash' | 'restock' | 'capital' | 'sales';
+
+export type TowerAiDataIssueSeverity = 'critical' | 'warning';
+
+export type TowerAiDataIssueKind =
+  | 'negative_stock'
+  | 'missing_sale_price'
+  | 'selling_at_loss'
+  | 'invalid_micro_retail_open'
+  | 'overpriced_pack'
+  | 'pack_missing_units'
+  | 'invalid_bulk_cost_ratio'
+  | 'duplicate_product_name'
+  | 'invalid_exchange_rate';
+
+export type TowerAiDataFixKind =
+  | 'reset_negative_stock'
+  | 'set_suggested_sale_price'
+  | 'normalize_open_pack_units'
+  | 'set_suggested_pack_price'
+  | 'align_bulk_cost'
+  | 'go_to_inventory'
+  | 'go_to_settings';
+
+export interface TowerAiDataIssue {
+  id: string;
+  productId?: string;
+  productName: string;
+  kind: TowerAiDataIssueKind;
+  severity: TowerAiDataIssueSeverity;
+  title: string;
+  detail: string;
+  currentValueLabel: string;
+  suggestedValueLabel: string;
+  fixKind: TowerAiDataFixKind;
+  fixLabel: string;
+  suggestedNumber?: number;
+  allowManualNumber?: boolean;
+  manualNumberLabel?: string;
+}
+
+export interface TowerAiAppLesson {
+  id: string;
+  badge: string;
+  title: string;
+  summary: string;
+  steps: string[];
+  practicalTip: string;
+  targetTab: ActiveTab;
+  targetLabel: string;
+}
 
 export interface SmartAdminComboPrefill {
   name: string;
@@ -867,12 +920,15 @@ export interface TowerAiDailyPulse {
   preferredModeLabelForSlot: string | null;
 }
 
-// BLOCK: TOWER_AI_INTERACTIVE_GUIDE
+// BLOCK: TOWER_AI_INTERACTIVE_GUIDE & // BLOCK: TOWER_AI_APP_TUTOR & // BLOCK: TOWER_AI_DATA_AUDITOR
 export type TowerAiGuideIntent =
   | 'restock_trip'
   | 'slow_combo'
   | 'cash_ops'
   | 'stop_buying'
+  | 'app_tutorial'
+  | 'data_audit'
+  | 'app_update'
   | 'general';
 
 export type TowerAiGuideActionKind =
@@ -881,8 +937,13 @@ export type TowerAiGuideActionKind =
   | 'create_combo'
   | 'apply_discount'
   | 'open_slow_stock_list'
+  | 'open_data_auditor'
+  | 'open_app_tutor'
+  | 'open_update_guide'
   | 'go_to_caja'
   | 'go_to_inventarios'
+  | 'go_to_fiados'
+  | 'go_to_ajustes'
   | 'open_combos';
 
 export interface TowerAiGuideAction {

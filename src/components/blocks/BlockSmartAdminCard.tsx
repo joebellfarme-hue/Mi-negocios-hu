@@ -3,14 +3,18 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
   BookOpen,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardCopy,
   ClipboardList,
   Clock,
+  Download,
+  GraduationCap,
   Layers,
   MessageCircle,
   MessageSquare,
@@ -29,6 +33,7 @@ import {
   TrendingUp,
   Truck,
   Wallet,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -40,6 +45,7 @@ import {
   SmartAdminInsight,
   SmartAdminSlowProduct,
   TowerAiAdminGuideSectionId,
+  TowerAiDataIssue,
   TowerAiGuideAction,
   TowerAiGuideResponse,
   TowerAiQuickShortcut,
@@ -50,13 +56,16 @@ import {
   askTowerAiGuide,
   SmartAdminReport,
   TOWER_AI_ADMIN_GUIDE_SECTIONS,
+  TOWER_AI_APP_LESSONS,
 } from '../../utils/smartAdminEngine';
 
 const TOWER_AI_QUICK_ASK_CHIPS: string[] = [
+  '📘 Enséñame cómo funciona la app paso a paso',
+  '🛠️ Revisar y corregir errores en mis datos',
   '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
   '🎁 Ármame un combo con lo que poco se vende',
   '💵 Revisar caja, sencillo y prioridad de hoy',
-  '🛑 ¿Qué productos debo dejar de comprar?',
+  '🔄 Cómo actualizar la app sin perder datos',
 ];
 
 interface BlockSmartAdminCardProps {
@@ -89,6 +98,18 @@ interface BlockSmartAdminCardProps {
     promoMeta?: { promoActive: boolean; originalSalePrice?: number }
   ) => Promise<void>;
   onTogglePauseRestock: (item: InventoryItem, paused: boolean) => Promise<void>;
+  onUpdateItemDetails?: (
+    item: InventoryItem,
+    patch: {
+      salePrice?: number;
+      packPrice?: number;
+      bulkCost?: number;
+      openPackUnits?: number;
+    }
+  ) => Promise<void>;
+  onAdjustItemQuantity?: (item: InventoryItem, delta: number) => Promise<void>;
+  onOpenUpdateGuide?: () => void;
+  openAuditorSignal?: number;
   onToast: (type: 'success' | 'error' | 'warning' | 'info', text: string) => void;
 }
 
@@ -144,6 +165,10 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
   onTrackAction,
   onApplyPromoDiscount,
   onTogglePauseRestock,
+  onUpdateItemDetails,
+  onAdjustItemQuantity,
+  onOpenUpdateGuide,
+  openAuditorSignal = 0,
   onToast,
 }) => {
   const [showAllInsights, setShowAllInsights] = useState(false);
@@ -159,17 +184,31 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
   const [confirmBelowCost, setConfirmBelowCost] = useState(false);
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [pausingItemId, setPausingItemId] = useState<string | null>(null);
-  // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI
+  // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI & // BLOCK: TOWER_AI_APP_TUTOR & // BLOCK: TOWER_AI_DATA_AUDITOR
   const [showAdminGuideModal, setShowAdminGuideModal] = useState(false);
   const [activeGuideSection, setActiveGuideSection] =
     useState<TowerAiAdminGuideSectionId>('cash');
-  const [guideViewMode, setGuideViewMode] = useState<'chat' | 'manual'>('chat');
+  const [activeTutorLessonId, setActiveTutorLessonId] = useState<string>(
+    TOWER_AI_APP_LESSONS[0]?.id || 'tutor_caja_cobro'
+  );
+  const [guideViewMode, setGuideViewMode] = useState<'chat' | 'tutor' | 'auditor' | 'manual'>(
+    'chat'
+  );
   const [guideInput, setGuideInput] = useState('');
   const [guideMessages, setGuideMessages] = useState<
     Array<{ id: string; query: string; response: TowerAiGuideResponse }>
   >([]);
   const [copiedGuideActionId, setCopiedGuideActionId] = useState<string | null>(null);
+  const [auditManualInputs, setAuditManualInputs] = useState<Record<string, string>>({});
+  const [fixingAuditId, setFixingAuditId] = useState<string | null>(null);
   const guideScrollRef = useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (openAuditorSignal > 0) {
+      setGuideViewMode('auditor');
+      setShowAdminGuideModal(true);
+    }
+  }, [openAuditorSignal]);
 
   // BLOCK: SMART_ADMIN_SHOPPING_LIST_UI
   const pluralizePackEs = (label: string, count: number): string => {
@@ -347,6 +386,16 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
       setShowAdminGuideModal(true);
       return;
     }
+    if (kind === 'open_data_auditor') {
+      onTrackAction('data_auditor');
+      setGuideViewMode('auditor');
+      setShowAdminGuideModal(true);
+      return;
+    }
+    if (kind === 'open_update_guide') {
+      onOpenUpdateGuide?.();
+      return;
+    }
     if (kind === 'go_to_tab' && insight.targetTab) {
       onGoToTab(insight.targetTab);
     }
@@ -461,6 +510,36 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
       return;
     }
 
+    if (action.kind === 'go_to_fiados') {
+      setShowAdminGuideModal(false);
+      onGoToTab('fia');
+      return;
+    }
+
+    if (action.kind === 'go_to_ajustes') {
+      setShowAdminGuideModal(false);
+      onGoToTab('set');
+      return;
+    }
+
+    if (action.kind === 'open_data_auditor') {
+      onTrackAction('data_auditor');
+      setGuideViewMode('auditor');
+      return;
+    }
+
+    if (action.kind === 'open_app_tutor') {
+      onTrackAction('app_tutor');
+      setGuideViewMode('tutor');
+      return;
+    }
+
+    if (action.kind === 'open_update_guide') {
+      setShowAdminGuideModal(false);
+      onOpenUpdateGuide?.();
+      return;
+    }
+
     if (action.kind === 'open_combos') {
       if (!isAdmin) {
         onToast('warning', 'Solo un administrador puede crear o editar combos.');
@@ -468,6 +547,88 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
       }
       setShowAdminGuideModal(false);
       onOpenCombos();
+    }
+  };
+
+  // BLOCK: TOWER_AI_DATA_AUDITOR
+  const handleFixDataIssue = async (issue: TowerAiDataIssue) => {
+    if (issue.fixKind === 'go_to_inventory') {
+      setShowAdminGuideModal(false);
+      onGoToInventarios();
+      return;
+    }
+    if (issue.fixKind === 'go_to_settings') {
+      setShowAdminGuideModal(false);
+      onGoToTab('set');
+      return;
+    }
+    if (!isAdmin) {
+      onToast('warning', 'Solo un administrador puede corregir precios o existencias.');
+      return;
+    }
+    const targetItem = issue.productId
+      ? inventory.find((x) => x.id === issue.productId)
+      : undefined;
+    if (!targetItem) {
+      onToast('error', 'Producto no encontrado en tu catálogo actual.');
+      return;
+    }
+
+    const rawTyped = auditManualInputs[issue.id];
+    const parsedTyped =
+      rawTyped !== undefined && rawTyped.trim() !== '' ? +parseNum(rawTyped).toFixed(2) : null;
+    const chosenNumber =
+      issue.allowManualNumber && parsedTyped !== null
+        ? parsedTyped
+        : issue.suggestedNumber ?? 0;
+
+    if (issue.allowManualNumber && chosenNumber <= 0) {
+      onToast('warning', 'Ingresa un monto mayor a $0,00 para aplicar la corrección.');
+      return;
+    }
+
+    setFixingAuditId(issue.id);
+    try {
+      if (issue.fixKind === 'reset_negative_stock') {
+        if (!onAdjustItemQuantity) {
+          onToast('info', 'Abre Inventarios para ajustar manualmente este producto.');
+          return;
+        }
+        const delta = +Math.abs(targetItem.quantity).toFixed(3);
+        if (delta > 0) {
+          await onAdjustItemQuantity(targetItem, delta);
+        }
+        onToast('success', `${targetItem.name} reiniciado a 0 ${targetItem.unit}.`);
+        return;
+      }
+
+      if (!onUpdateItemDetails) {
+        onToast('info', 'Abre Inventarios para editar este producto.');
+        return;
+      }
+
+      if (issue.fixKind === 'set_suggested_sale_price') {
+        await onUpdateItemDetails(targetItem, { salePrice: chosenNumber });
+        return;
+      }
+
+      if (issue.fixKind === 'normalize_open_pack_units') {
+        await onUpdateItemDetails(targetItem, {
+          openPackUnits: Math.max(0, Math.round(issue.suggestedNumber ?? 0)),
+        });
+        return;
+      }
+
+      if (issue.fixKind === 'set_suggested_pack_price') {
+        await onUpdateItemDetails(targetItem, { packPrice: chosenNumber });
+        return;
+      }
+
+      if (issue.fixKind === 'align_bulk_cost') {
+        await onUpdateItemDetails(targetItem, { bulkCost: chosenNumber });
+      }
+    } finally {
+      setFixingAuditId(null);
     }
   };
 
@@ -661,6 +822,22 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 <span className="hidden sm:inline">Restaurar</span>
               </button>
             )}
+            {report.dataIssues.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onTrackAction('data_auditor');
+                  setGuideViewMode('auditor');
+                  setShowAdminGuideModal(true);
+                }}
+                title="Revisar y corregir errores detectados en precios o inventario"
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-amber-400/60 bg-amber-500/12 text-amber-800 dark:text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Corregir</span>
+                <span className="font-mono-num">({report.dataIssues.length})</span>
+              </button>
+            )}
             {/* // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI */}
             <button
               type="button"
@@ -669,12 +846,12 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 setGuideViewMode('chat');
                 setShowAdminGuideModal(true);
               }}
-              title="Abrir Guía Administrativa Interactiva de TORRE IA"
-              aria-label="Abrir Guía Administrativa"
+              title="Abrir Guía Interactiva y Tutor de TORRE IA"
+              aria-label="Abrir Guía Interactiva"
               className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-              <span className="hidden sm:inline">Guía Admin</span>
+              <span className="hidden sm:inline">Guía y Tutor</span>
               <span className="sm:hidden">Guía</span>
             </button>
             <button
@@ -1663,28 +1840,51 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                 </div>
               </div>
 
-              {/* Interactive Assistant vs. 4-Pillar Manual Switcher */}
+              {/* Interactive Assistant / App Tutor / Data Error Corrector / 4-Pillar Manual Switcher */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl max-w-full min-w-0">
+                <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl overflow-x-auto max-w-full min-w-0">
                   <button
                     type="button"
                     onClick={() => setGuideViewMode('chat')}
-                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       guideViewMode === 'chat' ? 'theme-pill-active' : 'theme-pill'
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>Pregúntale a TORRE IA</span>
+                    <span>Pregúntale</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGuideViewMode('tutor')}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                      guideViewMode === 'tutor' ? 'theme-pill-active' : 'theme-pill'
+                    }`}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                    <span>Aprende la App</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGuideViewMode('auditor')}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                      guideViewMode === 'auditor' ? 'theme-pill-active' : 'theme-pill'
+                    }`}
+                  >
+                    <Wrench className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Corregir Datos
+                      {report.dataIssues.length > 0 ? ` (${report.dataIssues.length})` : ''}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setGuideViewMode('manual')}
-                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       guideViewMode === 'manual' ? 'theme-pill-active' : 'theme-pill'
                     }`}
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                    <span>Manual Práctico</span>
+                    <span>Manual Admin</span>
                   </button>
                 </div>
                 {guideViewMode === 'chat' && guideMessages.length > 0 && (
@@ -1774,6 +1974,15 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                                 {act.kind === 'apply_discount' && (
                                   <Percent className="w-3.5 h-3.5 shrink-0" />
                                 )}
+                                {act.kind === 'open_data_auditor' && (
+                                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {act.kind === 'open_app_tutor' && (
+                                  <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {act.kind === 'open_update_guide' && (
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                )}
                                 {act.kind === 'go_to_caja' && (
                                   <Wallet className="w-3.5 h-3.5 shrink-0" />
                                 )}
@@ -1861,6 +2070,15 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                                       {act.kind === 'open_slow_stock_list' && (
                                         <Tag className="w-3.5 h-3.5 shrink-0" />
                                       )}
+                                      {act.kind === 'open_data_auditor' && (
+                                        <Wrench className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'open_app_tutor' && (
+                                        <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                                      )}
+                                      {act.kind === 'open_update_guide' && (
+                                        <Download className="w-3.5 h-3.5 shrink-0" />
+                                      )}
                                       {act.kind === 'go_to_caja' && (
                                         <Wallet className="w-3.5 h-3.5 shrink-0" />
                                       )}
@@ -1895,6 +2113,206 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                       ))
                     )}
                   </div>
+                </div>
+              ) : guideViewMode === 'tutor' ? (
+                /* // BLOCK: TOWER_AI_APP_TUTOR */
+                <div className="space-y-3 min-w-0">
+                  <div className="flex items-center gap-1 p-1 theme-pill-group rounded-xl overflow-x-auto max-w-full">
+                    {TOWER_AI_APP_LESSONS.map((lesson) => (
+                      <button
+                        key={lesson.id}
+                        type="button"
+                        onClick={() => setActiveTutorLessonId(lesson.id)}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          activeTutorLessonId === lesson.id ? 'theme-pill-active' : 'theme-pill'
+                        }`}
+                      >
+                        {lesson.badge}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(() => {
+                    const activeLesson =
+                      TOWER_AI_APP_LESSONS.find((l) => l.id === activeTutorLessonId) ||
+                      TOWER_AI_APP_LESSONS[0];
+                    return (
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-4 space-y-3 min-w-0">
+                        <div className="space-y-1 min-w-0">
+                          <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+                            {activeLesson.badge}
+                          </span>
+                          <h4 className="text-sm font-bold text-[var(--text-primary)] leading-snug">
+                            {activeLesson.title}
+                          </h4>
+                          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                            {activeLesson.summary}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2 text-xs text-[var(--text-primary)]">
+                          {activeLesson.steps.map((step, i) => (
+                            <li key={i} className="flex items-start gap-2 leading-relaxed">
+                              <span className="mt-0.5 w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {i + 1}
+                              </span>
+                              <span className="min-w-0 break-words">{step}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="rounded-xl border border-blue-200 dark:border-sky-800/60 bg-blue-50/70 dark:bg-sky-950/30 p-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                          <strong className="text-[var(--text-primary)]">Consejo de TORRE IA: </strong>
+                          {activeLesson.practicalTip}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAdminGuideModal(false);
+                              onGoToTab(activeLesson.targetTab);
+                            }}
+                            className="min-h-[40px] px-3.5 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5 tap-feedback"
+                          >
+                            <span>{activeLesson.targetLabel}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                          {onOpenUpdateGuide && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAdminGuideModal(false);
+                                onOpenUpdateGuide();
+                              }}
+                              className="min-h-[40px] px-3 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                              <span>Guía de Actualización</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : guideViewMode === 'auditor' ? (
+                /* // BLOCK: TOWER_AI_DATA_AUDITOR */
+                <div className="space-y-3 min-w-0">
+                  {report.dataIssues.length === 0 ? (
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-4 space-y-2.5 text-center">
+                      <div className="w-10 h-10 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center mx-auto">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                      <h4 className="text-sm font-bold text-[var(--text-primary)]">
+                        ¡Sin errores detectados en tus datos!
+                      </h4>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-md mx-auto">
+                        Todos tus productos tienen precios coherentes, no hay existencias negativas y la tasa de cambio está activa.
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setGuideViewMode('tutor')}
+                          className="min-h-[38px] px-3.5 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                          <span>Aprende trucos de la App</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2.5 text-xs text-[var(--text-primary)] flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">
+                          Revisé tu inventario, precios y tasa. Corrige cada punto en un toque o ajusta el monto sugerido antes de seguir facturando:
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {report.dataIssues.map((issue) => {
+                          const isBusy = fixingAuditId === issue.id;
+                          const manualVal =
+                            auditManualInputs[issue.id] ??
+                            (issue.suggestedNumber !== undefined ? String(issue.suggestedNumber) : '');
+                          return (
+                            <div
+                              key={issue.id}
+                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2 min-w-0"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                      issue.severity === 'critical'
+                                        ? 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/30'
+                                        : 'bg-amber-500/12 text-amber-800 dark:text-amber-200 border-amber-500/30'
+                                    }`}
+                                  >
+                                    {issue.severity === 'critical' ? 'Crítico' : 'Revisar'}
+                                  </span>
+                                  <h4 className="text-xs sm:text-sm font-bold text-[var(--text-primary)] truncate">
+                                    {issue.productName}
+                                  </h4>
+                                </div>
+                                <span className="text-[11px] font-mono-num text-[var(--text-muted)]">
+                                  Actual: <strong className="text-[var(--text-primary)]">{issue.currentValueLabel}</strong>
+                                </span>
+                              </div>
+
+                              <p className="text-xs font-semibold text-[var(--text-primary)]">
+                                {issue.title}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                                {issue.detail}
+                              </p>
+
+                              <div className="flex flex-wrap items-end justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]/70">
+                                {issue.allowManualNumber ? (
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <label
+                                      htmlFor={`audit_num_${issue.id}`}
+                                      className="text-[11px] font-semibold text-[var(--text-secondary)] whitespace-nowrap"
+                                    >
+                                      {issue.manualNumberLabel || 'Nuevo valor ($)'}:
+                                    </label>
+                                    <input
+                                      id={`audit_num_${issue.id}`}
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={manualVal}
+                                      onChange={(e) =>
+                                        setAuditManualInputs((prev) => ({
+                                          ...prev,
+                                          [issue.id]: e.target.value,
+                                        }))
+                                      }
+                                      className="w-24 min-h-[38px] px-2.5 py-1 rounded-xl theme-input text-xs font-mono-num"
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                                    Sugerido: {issue.suggestedValueLabel}
+                                  </span>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleFixDataIssue(issue)}
+                                  className="min-h-[40px] px-3 py-1.5 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 tap-feedback"
+                                >
+                                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{isBusy ? 'Corrigiendo…' : issue.fixLabel}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : (
                 <>
@@ -2048,7 +2466,7 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                   type="text"
                   value={guideInput}
                   onChange={(e) => setGuideInput(e.target.value)}
-                  placeholder="Ej: Voy a la capital, ¿qué me recomiendas comprar?"
+                  placeholder="Ej: ¿Cómo vendo cigarros sueltos o qué errores tengo?"
                   aria-label="Escribe tu pregunta para TORRE IA"
                   className="min-w-0 flex-1 theme-input rounded-xl px-3 py-2 text-xs sm:text-sm min-h-[42px]"
                 />
@@ -2065,7 +2483,11 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
             ) : (
               <div className="px-3.5 sm:px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-card-muted)] flex items-center justify-between gap-2 shrink-0">
                 <span className="text-[11px] text-[var(--text-muted)] truncate">
-                  TORRE IA · Manual de administración
+                  {guideViewMode === 'tutor'
+                    ? 'TORRE IA · Aprende cómo funciona la app'
+                    : guideViewMode === 'auditor'
+                    ? 'TORRE IA · Auditoría y corrección de datos'
+                    : 'TORRE IA · Manual de administración'}
                 </span>
                 <button
                   type="button"

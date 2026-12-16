@@ -15,7 +15,9 @@ import {
   SmartAdminRestockItem,
   SmartAdminSlowProduct,
   TowerAiAdminGuideSectionId,
+  TowerAiAppLesson,
   TowerAiDailyPulse,
+  TowerAiDataIssue,
   TowerAiGuideAction,
   TowerAiGuideIntent,
   TowerAiGuideResponse,
@@ -77,6 +79,8 @@ export interface SmartAdminReport {
   // BLOCK: TOWER_AI_HABIT_ADAPTATION
   quickShortcuts: TowerAiQuickShortcut[];
   dailyPulse: TowerAiDailyPulse;
+  // BLOCK: TOWER_AI_DATA_AUDITOR
+  dataIssues: TowerAiDataIssue[];
   slowWindowDays: number;
 }
 
@@ -111,6 +115,7 @@ export const EMPTY_SMART_ADMIN_REPORT: SmartAdminReport = {
   preferredActionsForHour: [],
   quickShortcuts: [],
   dailyPulse: EMPTY_DAILY_PULSE,
+  dataIssues: [],
   slowWindowDays: 21,
 };
 
@@ -1801,7 +1806,40 @@ export function generateSmartAdminReport(params: {
     nowMs,
   });
 
+  const dataIssues = auditBusinessDataErrors({
+    inventory,
+    combos,
+    transactions,
+    rate,
+  });
+
   const insights: SmartAdminInsight[] = [];
+
+  // 0. Data Error Auditor Insight (// BLOCK: TOWER_AI_DATA_AUDITOR)
+  if (dataIssues.length > 0) {
+    const criticalCount = dataIssues.filter((d) => d.severity === 'critical').length;
+    const firstIssue = dataIssues[0];
+    insights.push({
+      id: `data_audit_${dataIssues.length}_${criticalCount}`,
+      type: 'data_audit',
+      priority: criticalCount > 0 ? 97 : 84,
+      badge: criticalCount > 0 ? `Error Crítico · ${dataIssues.length}` : `Revisar Datos · ${dataIssues.length}`,
+      title:
+        dataIssues.length === 1
+          ? `Error detectado: ${firstIssue.productName}`
+          : `${dataIssues.length} errores de datos detectados en tu negocio`,
+      message:
+        dataIssues.length === 1
+          ? `${firstIssue.title}. ${firstIssue.detail} Puedes corregirlo directo desde TORRE IA.`
+          : `Detecté ${dataIssues.length} ajustes por corregir (ej. ${firstIssue.productName}: ${firstIssue.title.toLowerCase()}). Revísalos y corrígelos en segundos para evitar descuadres.`,
+      accentTone: criticalCount > 0 ? 'orange' : 'amber',
+      primaryActionLabel: 'Revisar y Corregir',
+      primaryActionKind: 'open_data_auditor',
+      secondaryActionLabel: 'Ir a Inventarios',
+      secondaryActionKind: 'go_to_tab',
+      targetTab: 'inv',
+    });
+  }
 
   // 1. Combo Discovery Insights
   if (discoveries.length > 0) {
@@ -2109,9 +2147,322 @@ export function generateSmartAdminReport(params: {
     preferredActionsForHour,
     quickShortcuts,
     dailyPulse,
+    dataIssues,
     slowWindowDays,
   };
 }
+
+// BLOCK: TOWER_AI_DATA_AUDITOR
+export function auditBusinessDataErrors(params: {
+  inventory: InventoryItem[];
+  combos?: MealCombo[];
+  transactions?: Transaction[];
+  rate: number;
+}): TowerAiDataIssue[] {
+  const { inventory, rate } = params;
+  const issues: TowerAiDataIssue[] = [];
+
+  if (!Number.isFinite(rate) || rate <= 0) {
+    issues.push({
+      id: 'audit_rate_invalid',
+      productName: 'Tasa de cambio ($ / Bs)',
+      kind: 'invalid_exchange_rate',
+      severity: 'critical',
+      title: 'La tasa de cambio está en 0 o inválida',
+      detail: 'Sin una tasa válida, los montos en bolívares y vueltos en Caja no calculan correctamente.',
+      currentValueLabel: `${formatNum(Number.isFinite(rate) ? rate : 0, 2)} Bs/$`,
+      suggestedValueLabel: 'Configurar tasa BCV o del día en la barra superior',
+      fixKind: 'go_to_settings',
+      fixLabel: 'Ajustar Tasa',
+    });
+  }
+
+  const nameBuckets = new Map<string, InventoryItem[]>();
+
+  for (const item of inventory) {
+    const normName = normalizeGuideQueryEs(item.name || '');
+    if (normName) {
+      const list = nameBuckets.get(normName) || [];
+      list.push(item);
+      nameBuckets.set(normName, list);
+    }
+
+    // 1. Negative stock
+    if (item.quantity < -0.001) {
+      issues.push({
+        id: `audit_neg_${item.id}`,
+        productId: item.id,
+        productName: item.name,
+        kind: 'negative_stock',
+        severity: 'critical',
+        title: 'Stock en negativo',
+        detail: `Este producto marca existencia negativa (${formatNum(item.quantity, 2)} ${item.unit}). Ponlo en 0 o ajusta al conteo físico real.`,
+        currentValueLabel: `${formatNum(item.quantity, 2)} ${item.unit}`,
+        suggestedValueLabel: `0 ${item.unit} (reiniciar a cero)`,
+        fixKind: 'reset_negative_stock',
+        fixLabel: 'Poner en 0',
+        suggestedNumber: 0,
+      });
+    }
+
+    // 2. Missing sale price ($0)
+    if (!Number.isFinite(item.salePrice) || item.salePrice <= 0) {
+      const hasCost = Number.isFinite(item.costPrice) && item.costPrice > 0;
+      const suggested = hasCost ? roundMoney(item.costPrice * 1.3) : 1;
+      issues.push({
+        id: `audit_noprice_${item.id}`,
+        productId: item.id,
+        productName: item.name,
+        kind: 'missing_sale_price',
+        severity: 'critical',
+        title: 'Sin precio de venta ($0)',
+        detail: hasCost
+          ? `Tiene costo (${formatUsd(item.costPrice)}) pero su precio de venta está en $0.00. Al cobrarlo saldrá gratis en Caja.`
+          : 'El precio de venta está en $0.00. Asígnale su precio antes de facturarlo en Caja.',
+        currentValueLabel: '$0,00',
+        suggestedValueLabel: hasCost ? `${formatUsd(suggested)} (+30% sobre costo)` : `${formatUsd(suggested)} (o escribe tu precio)`,
+        fixKind: 'set_suggested_sale_price',
+        fixLabel: `Fijar ${formatUsd(suggested)}`,
+        suggestedNumber: suggested,
+        allowManualNumber: true,
+        manualNumberLabel: 'Precio de venta ($)',
+      });
+    } else if (
+      Number.isFinite(item.costPrice) &&
+      item.costPrice > 0 &&
+      item.salePrice <= item.costPrice &&
+      !item.promoActive
+    ) {
+      // 3. Selling at loss or 0% margin (excluding intentional active rescue promos)
+      const suggested = roundMoney(item.costPrice * 1.25);
+      issues.push({
+        id: `audit_loss_${item.id}`,
+        productId: item.id,
+        productName: item.name,
+        kind: 'selling_at_loss',
+        severity: 'critical',
+        title:
+          item.salePrice < item.costPrice
+            ? 'Precio de venta por debajo del costo (pérdida)'
+            : 'Precio de venta igual al costo (sin ganancia)',
+        detail: `Cuesta ${formatUsd(item.costPrice)} y lo vendes en ${formatUsd(item.salePrice)}. Cada venta resta rentabilidad al negocio.`,
+        currentValueLabel: `Venta ${formatUsd(item.salePrice)} vs Costo ${formatUsd(item.costPrice)}`,
+        suggestedValueLabel: `${formatUsd(suggested)} (+25% margen)`,
+        fixKind: 'set_suggested_sale_price',
+        fixLabel: `Subir a ${formatUsd(suggested)}`,
+        suggestedNumber: suggested,
+        allowManualNumber: true,
+        manualNumberLabel: 'Nuevo precio ($)',
+      });
+    }
+
+    // 4. Micro-retail open pack inconsistencies
+    if (item.microRetailEnabled && item.unitsPerPack && item.unitsPerPack > 1) {
+      const unitsPerPack = Math.round(item.unitsPerPack);
+      if (
+        item.openPackUnits !== undefined &&
+        (item.openPackUnits > Math.max(0, item.quantity) + 0.001 || item.openPackUnits >= unitsPerPack)
+      ) {
+        const clampedTotal = Math.max(0, Math.round(item.quantity));
+        const normalizedOpen =
+          clampedTotal <= 0
+            ? 0
+            : Math.min(clampedTotal, Math.round(item.openPackUnits)) % unitsPerPack;
+        issues.push({
+          id: `audit_openpack_${item.id}`,
+          productId: item.id,
+          productName: item.name,
+          kind: 'invalid_micro_retail_open',
+          severity: 'warning',
+          title: 'Unidades abiertas desajustadas con el stock',
+          detail: `Marca ${formatNum(item.openPackUnits, 0)} unidades abiertas, pero su cajetilla/paquete trae ${unitsPerPack} y el total es ${formatNum(item.quantity, 0)}.`,
+          currentValueLabel: `${formatNum(item.openPackUnits, 0)} sueltas abiertas`,
+          suggestedValueLabel: `${normalizedOpen} sueltas abiertas`,
+          fixKind: 'normalize_open_pack_units',
+          fixLabel: 'Corregir conteo abierto',
+          suggestedNumber: normalizedOpen,
+        });
+      }
+
+      if (
+        item.packPrice &&
+        item.packPrice > 0 &&
+        item.salePrice > 0 &&
+        item.packPrice > roundMoney(item.salePrice * unitsPerPack) + 0.01
+      ) {
+        const suggestedPack = roundMoney(item.salePrice * unitsPerPack * 0.95);
+        issues.push({
+          id: `audit_overpack_${item.id}`,
+          productId: item.id,
+          productName: item.name,
+          kind: 'overpriced_pack',
+          severity: 'warning',
+          title: 'El paquete completo cuesta más que por unidades sueltas',
+          detail: `${unitsPerPack} unidades sueltas suman ${formatUsd(item.salePrice * unitsPerPack)}, pero el paquete completo está en ${formatUsd(item.packPrice)}.`,
+          currentValueLabel: `${formatUsd(item.packPrice)} / paquete`,
+          suggestedValueLabel: `${formatUsd(suggestedPack)} (-5% frente a sueltas)`,
+          fixKind: 'set_suggested_pack_price',
+          fixLabel: `Ajustar a ${formatUsd(suggestedPack)}`,
+          suggestedNumber: suggestedPack,
+          allowManualNumber: true,
+          manualNumberLabel: 'Precio del paquete ($)',
+        });
+      }
+    } else if (item.packPrice && item.packPrice > 0 && (!item.unitsPerPack || item.unitsPerPack <= 1)) {
+      issues.push({
+        id: `audit_packunits_${item.id}`,
+        productId: item.id,
+        productName: item.name,
+        kind: 'pack_missing_units',
+        severity: 'warning',
+        title: 'Precio por paquete sin cantidad de unidades por paquete',
+        detail: `Tiene precio de paquete (${formatUsd(item.packPrice)}), pero falta indicar cuántas unidades trae el paquete.`,
+        currentValueLabel: `${item.unitsPerPack || 0} unid/paquete`,
+        suggestedValueLabel: 'Definir unidades por paquete en Inventarios',
+        fixKind: 'go_to_inventory',
+        fixLabel: 'Editar en Inventarios',
+      });
+    }
+
+    // 5. Bulk cost vs unit cost large mismatch
+    if (
+      item.unitsPerBulk &&
+      item.unitsPerBulk > 1 &&
+      item.bulkCost &&
+      item.bulkCost > 0 &&
+      item.costPrice > 0
+    ) {
+      const expectedBulkCost = roundMoney(item.costPrice * item.unitsPerBulk);
+      const diffRatio = Math.abs(item.bulkCost - expectedBulkCost) / Math.max(0.01, expectedBulkCost);
+      if (diffRatio > 0.45) {
+        issues.push({
+          id: `audit_bulkcost_${item.id}`,
+          productId: item.id,
+          productName: item.name,
+          kind: 'invalid_bulk_cost_ratio',
+          severity: 'warning',
+          title: 'Costo por bulto desfasado frente al costo unitario',
+          detail: `El bulto de ${item.unitsPerBulk} ${item.unit} figura en ${formatUsd(item.bulkCost)}, pero ${item.unitsPerBulk} × ${formatUsd(item.costPrice)} da ${formatUsd(expectedBulkCost)}.`,
+          currentValueLabel: `Bulto ${formatUsd(item.bulkCost)}`,
+          suggestedValueLabel: `${formatUsd(expectedBulkCost)} (${item.unitsPerBulk} × costo unitario)`,
+          fixKind: 'align_bulk_cost',
+          fixLabel: `Alinear a ${formatUsd(expectedBulkCost)}`,
+          suggestedNumber: expectedBulkCost,
+          allowManualNumber: true,
+          manualNumberLabel: 'Costo del bulto ($)',
+        });
+      }
+    }
+  }
+
+  // 6. Duplicate normalized names
+  for (const [, list] of nameBuckets.entries()) {
+    if (list.length > 1) {
+      issues.push({
+        id: `audit_dup_${list[0].id}`,
+        productId: list[0].id,
+        productName: list[0].name,
+        kind: 'duplicate_product_name',
+        severity: 'warning',
+        title: `Nombre repetido (${list.length} fichas iguales)`,
+        detail: `Existen ${list.length} productos con el mismo nombre «${list[0].name}». Unifícalos o diferencia el nombre para no dividir el stock.`,
+        currentValueLabel: `${list.length} fichas repetidas`,
+        suggestedValueLabel: 'Renombrar o fusionar en Inventarios',
+        fixKind: 'go_to_inventory',
+        fixLabel: 'Ver en Inventarios',
+      });
+    }
+  }
+
+  return issues.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'critical' ? -1 : 1;
+    return a.productName.localeCompare(b.productName, 'es');
+  });
+}
+
+// BLOCK: TOWER_AI_APP_TUTOR
+export const TOWER_AI_APP_LESSONS: TowerAiAppLesson[] = [
+  {
+    id: 'tutor_caja_cobro',
+    badge: 'Caja · Cobro Rápido',
+    title: 'Cómo facturar en Caja, cobrar mixto y dar vuelto',
+    summary:
+      'Agrega productos por buscador, código corto o escáner; cobra con uno o varios métodos a la vez y genera factura o ticket Bluetooth.',
+    steps: [
+      'En Caja, busca por nombre, escanea código de barras o escribe el código corto (ej. «CO1» o «BM2») para agregar al carrito.',
+      'Elige 1 método de pago (Divisas $, Efectivo Bs, Pago Móvil, Punto) o activa «+ Pago mixto» si el cliente combina monedas.',
+      'Si el cliente entrega de más, anota lo recibido y el sistema calcula el vuelto exacto en $ y Bs según la tasa activa.',
+    ],
+    practicalTip:
+      'Si sacas efectivo de la gaveta para gastos o retiros, regístralo en «Salida / Retiro» para que tu cierre cuadre exacto.',
+    targetTab: 'caja',
+    targetLabel: 'Ir a Caja',
+  },
+  {
+    id: 'tutor_micro_retail',
+    badge: 'Al Detal · Unidades Sueltas',
+    title: 'Cómo vender unidades sueltas, cajetillas y brazos (cigarros, dulces)',
+    summary:
+      'Compra por bulto o cartón y vende 1 unidad suelta, 1 cajetilla o 1 brazo desde el mismo producto sin crear fichas repetidas.',
+    steps: [
+      'En Inventarios, edita o crea el producto (ej. Cigarros Consul) y activa «Venta Fraccionada al Detal por Unidad».',
+      'Ingresa cuántas unidades trae la cajetilla/paquete (ej. 20) y, si quieres, cuántas cajetillas trae el brazo (ej. 10) + un código corto (ej. «CS1»).',
+      'En Caja toca los botones rápidos «+1 Unid. suelta», «+1 Cajetilla» o «+1 Brazo». Si no quedan sueltas, el sistema abre automáticamente una cajetilla sellada.',
+    ],
+    practicalTip:
+      'Los artículos sin código de barras se encuentran al instante tecleando su código corto de 2–4 letras en el buscador de Caja.',
+    targetTab: 'inv',
+    targetLabel: 'Configurar en Inventarios',
+  },
+  {
+    id: 'tutor_inventarios_bultos',
+    badge: 'Inventarios · Bultos y Balanza',
+    title: 'Cómo cargar mercancía por bulto, peso (Kg) y vencimientos FIFO',
+    summary:
+      'Registra bultos con costo automático por unidad, controla lotes por fecha de vencimiento y pesa productos por kilos o gramos.',
+    steps: [
+      'Al agregar un producto en Inventarios, usa «Configuración de Bulto / Caja» para anotar cuántas unidades trae cada bulto y cuánto cuesta.',
+      'Para queso, jamón o granos, elige unidad «Kg» y en Caja podrás digitar gramos o monto en $ / Bs directo en la balanza.',
+      'Si manejas lotes con vencimiento, los lotes más próximos a vencer se descuentan primero (FIFO) al vender.',
+    ],
+    practicalTip:
+      'Si ves algún precio o existencia equivocada, entra a «Corregir Datos» aquí en TORRE IA para arreglarlo en un toque.',
+    targetTab: 'inv',
+    targetLabel: 'Ir a Inventarios',
+  },
+  {
+    id: 'tutor_fiados',
+    badge: 'Fiados · Cobros WhatsApp',
+    title: 'Cómo anotar fiados, registrar abonos y cobrar por WhatsApp',
+    summary:
+      'Descuenta el inventario en el momento que entregas mercancía fiada y controla abonos parciales hasta saldar la cuenta.',
+    steps: [
+      'Entra a la pestaña Fiados, selecciona o crea al cliente, agrega los productos fiados y guarda la cuenta.',
+      'Para cobrar sin discusiones, toca el botón de WhatsApp/Recibo junto a «Abonar» para enviar su detalle actualizado.',
+      'Cuando el cliente abone una parte o el total, toca «Abonar», indica el monto en $ y marca si ese dinero entra a la Caja actual.',
+    ],
+    practicalTip:
+      'Si el cliente paga en efectivo en Caja, activa «Ingresar a Caja» al registrar el abono para que sume a tu arqueo del día.',
+    targetTab: 'fia',
+    targetLabel: 'Ir a Fiados',
+  },
+  {
+    id: 'tutor_modos_updates',
+    badge: 'Ajustes · Modos y Actualizaciones',
+    title: 'Cómo usar Modo Local vs. Puesto Comercial y actualizar sin perder datos',
+    summary:
+      'Adapta la pantalla si vendes en local fijo o en ruta/puesto ambulante, ajusta tu tasa y actualiza la app de forma segura.',
+    steps: [
+      'En la barra superior alterna entre «Local / Negocio» y «Ambulante / Ruta / Puesto Comercial» (con lista de carga del día).',
+      'Cambia la tasa del dólar en cualquier momento desde el indicador superior; todo el catálogo se recalcula al instante en Bs.',
+      'Cuando salga una actualización disponible, toca «Guía y Novedades» o «Actualizar Ahora»: tus ventas, fiados e inventario nunca se borran.',
+    ],
+    practicalTip:
+      'Si trabajas sin correo y luego quieres respaldo en la nube, ve a Ajustes y vincula tu cuenta Google para subir tus datos sin duplicarlos.',
+    targetTab: 'set',
+    targetLabel: 'Ir a Ajustes',
+  },
+];
 
 // BLOCK: TOWER_AI_ADMIN_GUIDE
 export interface TowerAiAdminGuideSection {
@@ -2191,6 +2542,27 @@ export function detectTowerAiGuideIntent(rawQuery: string): TowerAiGuideIntent {
   if (!q) return 'general';
 
   if (
+    /(actualizar|actualizacion|novedad|novedades|que cambio|cambios|nueva version|version nueva|paso a paso para actualizar)/.test(
+      q
+    )
+  ) {
+    return 'app_update';
+  }
+  if (
+    /(error|errores|corregir|arreglar|auditoria|revisar datos|datos mal|mal cargado|negativo|sin precio|duplicado|perdida|por debajo del costo)/.test(
+      q
+    )
+  ) {
+    return 'data_audit';
+  }
+  if (
+    /(como funciona|enseñame|ensename|tutorial|aprender|como uso|como se usa|para que sirve|como cobro|como registro|como vendo|como cargo|cigarro|cigarros|suelto|sueltos|cajetilla|codigo corto|fiado|fiados|pago mixto|arqueo|cierre|balanza|ayuda con la app)/.test(
+      q
+    )
+  ) {
+    return 'app_tutorial';
+  }
+  if (
     /(dejar de comprar|no comprar|no debo comprar|evitar comprar|frenar compra|pausar compra|recortar pedido)/.test(
       q
     )
@@ -2224,7 +2596,7 @@ export function detectTowerAiGuideIntent(rawQuery: string): TowerAiGuideIntent {
 /**
  * Local, zero-API-cost conversational administrator engine for TORRE IA.
  * Connects user questions directly to live SmartAdminReport, inventory velocity,
- * combos, trapped capital, and cash/drawer balance.
+ * combos, trapped capital, data audit issues, app tutorials, and cash/drawer balance.
  */
 export function askTowerAiGuide(
   query: string,
@@ -2245,10 +2617,201 @@ export function askTowerAiGuide(
     nowMs = Date.now(),
   } = context;
   const intent = detectTowerAiGuideIntent(query);
+  const qNorm = normalizeGuideQueryEs(query);
   const currentHour = new Date(nowMs).getHours();
   const existingNames = new Set(
     combos.map((c) => (c.name || '').trim().toLowerCase()).filter(Boolean)
   );
+
+  // 0A. App Update & Release Notes Intent (// BLOCK: APP_UPDATE_GUIDE)
+  if (intent === 'app_update') {
+    return {
+      intent: 'app_update',
+      title: 'Cómo actualizar la app paso a paso sin perder tus datos',
+      summary:
+        'Actualizar nunca borra tu inventario, tus ventas ni tus fiados. Solo descarga las mejoras nuevas y puedes revisar cada cambio antes.',
+      bullets: [
+        'Paso 1: Verifica que no estés en medio de una factura o editando un producto sin guardar.',
+        'Paso 2: Abre «Guía de Actualizaciones» y toca «Buscar Actualización» o «Aplicar Actualización».',
+        'Paso 3: Al volver, revisa los ajustes recomendados (Venta Fraccionada al Detal, Códigos Cortos y Revisión de Errores en TORRE IA).',
+      ],
+      highlightBox:
+        'Novedades recientes: ahora tienes Venta Fraccionada (unidades sueltas, cajetillas y brazos), tutor interactivo en TORRE IA y corrector automático de datos.',
+      actions: [
+        {
+          id: 'open_upd_guide',
+          label: 'Abrir Guía de Actualización',
+          kind: 'open_update_guide',
+          primary: true,
+        },
+        {
+          id: 'open_auditor_from_upd',
+          label:
+            report.dataIssues.length > 0
+              ? `Revisar errores (${report.dataIssues.length})`
+              : 'Auditar datos',
+          kind: 'open_data_auditor',
+        },
+      ],
+      followUpPrompts: [
+        '🛠️ Revisar y corregir errores en mis datos',
+        '📘 Enséñame cómo funciona la app paso a paso',
+      ],
+    };
+  }
+
+  // 0B. Data Error Auditor Intent (// BLOCK: TOWER_AI_DATA_AUDITOR)
+  if (intent === 'data_audit') {
+    const issues = report.dataIssues || [];
+    if (issues.length === 0) {
+      return {
+        intent: 'data_audit',
+        title: '¡Tu catálogo y tasa pasaron la auditoría sin errores!',
+        summary: `Revisé tus ${inventory.length} productos y la tasa de cambio activa: no hay stocks negativos, precios en $0 ni ventas por debajo del costo.`,
+        bullets: [
+          'Todos los precios de venta están por encima de cero y cuidando tu margen.',
+          'Las existencias y configuraciones de cajetillas/bultos están coherentes.',
+          'Puedes volver a auditar en cualquier momento después de cargar mercancía nueva.',
+        ],
+        highlightBox:
+          'Buena práctica: después de un conteo físico o una actualización, abre «Corregir Datos» para confirmar que todo siga cuadrado.',
+        actions: [
+          {
+            id: 'go_inv_clean',
+            label: 'Ver Inventarios',
+            kind: 'go_to_inventarios',
+            primary: true,
+          },
+          {
+            id: 'open_tutor_clean',
+            label: 'Aprender trucos de la app',
+            kind: 'open_app_tutor',
+          },
+        ],
+        followUpPrompts: [
+          '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
+          '📘 Enséñame cómo funciona la app paso a paso',
+        ],
+      };
+    }
+
+    const criticalCount = issues.filter((i) => i.severity === 'critical').length;
+    return {
+      intent: 'data_audit',
+      title: `Detecté ${issues.length} ${issues.length === 1 ? 'error de datos' : 'errores de datos'} para corregir`,
+      summary:
+        criticalCount > 0
+          ? `Hay ${criticalCount} ${criticalCount === 1 ? 'error crítico' : 'errores críticos'} (como precio $0, venta en pérdida o stock negativo) que pueden afectar tu Caja.`
+          : 'Encontré ajustes de configuración en empaques o bultos que conviene alinear para que los cálculos queden exactos.',
+      bullets: issues.slice(0, 5).map(
+        (iss) =>
+          `${iss.productName}: ${iss.title} (${iss.currentValueLabel} → sugerido: ${iss.suggestedValueLabel}).`
+      ),
+      highlightBox:
+        'Toca «Corregir Errores» para arreglarlos en un toque o escribir el precio exacto sin salir de TORRE IA.',
+      actions: [
+        {
+          id: 'open_data_fix_panel',
+          label: `Corregir Errores (${issues.length})`,
+          kind: 'open_data_auditor',
+          primary: true,
+        },
+        {
+          id: 'go_inv_audit',
+          label: 'Ir a Inventarios',
+          kind: 'go_to_inventarios',
+        },
+      ],
+      followUpPrompts: [
+        '📘 Enséñame cómo funciona la app paso a paso',
+        '🔄 Cómo actualizar la app sin perder datos',
+      ],
+    };
+  }
+
+  // 0C. Interactive App Tutor Intent (// BLOCK: TOWER_AI_APP_TUTOR)
+  if (intent === 'app_tutorial') {
+    const matchedLesson =
+      /(cigarro|cigarros|suelto|sueltos|cajetilla|brazo|detal|fraccion|caramelo|galleta)/.test(qNorm)
+        ? TOWER_AI_APP_LESSONS.find((l) => l.id === 'tutor_micro_retail')
+        : /(fiado|fiados|abono|credito|debe|whatsapp)/.test(qNorm)
+        ? TOWER_AI_APP_LESSONS.find((l) => l.id === 'tutor_fiados')
+        : /(inventario|bulto|bultos|fifo|lote|vencimiento|balanza|kilo|gramo|cargar producto)/.test(qNorm)
+        ? TOWER_AI_APP_LESSONS.find((l) => l.id === 'tutor_inventarios_bultos')
+        : /(modo|puesto comercial|ruta|tasa|ajuste|nube|respaldo)/.test(qNorm)
+        ? TOWER_AI_APP_LESSONS.find((l) => l.id === 'tutor_modos_updates')
+        : /(caja|cobro|vuelto|pago mixto|arqueo|cierre|codigo corto|escaner|factura|ticket)/.test(qNorm)
+        ? TOWER_AI_APP_LESSONS.find((l) => l.id === 'tutor_caja_cobro')
+        : undefined;
+
+    if (matchedLesson) {
+      const tabActionKind: TowerAiGuideAction['kind'] =
+        matchedLesson.targetTab === 'inv'
+          ? 'go_to_inventarios'
+          : matchedLesson.targetTab === 'fia'
+          ? 'go_to_fiados'
+          : matchedLesson.targetTab === 'set'
+          ? 'go_to_ajustes'
+          : 'go_to_caja';
+
+      return {
+        intent: 'app_tutorial',
+        title: matchedLesson.title,
+        summary: matchedLesson.summary,
+        bullets: matchedLesson.steps,
+        highlightBox: `Consejo rápido: ${matchedLesson.practicalTip}`,
+        actions: [
+          {
+            id: `tutor_go_${matchedLesson.id}`,
+            label: matchedLesson.targetLabel,
+            kind: tabActionKind,
+            primary: true,
+          },
+          {
+            id: 'tutor_all_lessons',
+            label: 'Ver todas las lecciones',
+            kind: 'open_app_tutor',
+          },
+        ],
+        followUpPrompts: [
+          '🚬 ¿Cómo vendo unidades sueltas y cajetillas?',
+          '🛠️ Revisar y corregir errores en mis datos',
+          '🔄 Cómo actualizar la app sin perder datos',
+        ],
+      };
+    }
+
+    return {
+      intent: 'app_tutorial',
+      title: 'Aprende cómo funciona Mi Negocio Móvil paso a paso',
+      summary:
+        'Puedo guiarte en vivo por cada parte de tu negocio. Aquí tienes lo esencial de los módulos principales:',
+      bullets: TOWER_AI_APP_LESSONS.map((l) => `${l.badge}: ${l.summary}`),
+      highlightBox:
+        'Abre «Aprende la App» para ver los 3 pasos exactos de cada módulo y saltar directo a practicarlo.',
+      actions: [
+        {
+          id: 'open_full_tutor',
+          label: 'Abrir Lecciones Paso a Paso',
+          kind: 'open_app_tutor',
+          primary: true,
+        },
+        {
+          id: 'tutor_open_audit',
+          label:
+            report.dataIssues.length > 0
+              ? `Corregir Datos (${report.dataIssues.length})`
+              : 'Revisar Datos',
+          kind: 'open_data_auditor',
+        },
+      ],
+      followUpPrompts: [
+        '🚬 ¿Cómo vendo unidades sueltas y cajetillas?',
+        '💳 ¿Cómo anoto fiados y cobro por WhatsApp?',
+        '🔄 Cómo actualizar la app sin perder datos',
+      ],
+    };
+  }
 
   // 1. Restock / Trip to Capital Intent
   if (intent === 'restock_trip') {
@@ -2745,12 +3308,18 @@ export function askTowerAiGuide(
 
   // 5. General / Fallback Guidance
   const pulse = report.dailyPulse;
+  const issueCount = report.dataIssues.length;
   return {
     intent: 'general',
     title: 'Resumen en vivo de tu negocio',
     summary: `Hoy llevas ${formatUsd(pulse.todaySalesUsd)} (${pulse.todayTxCount} ${pulse.todayTxCount === 1 ? 'venta' : 'ventas'}) y dispones de ${formatUsd(report.availableCapitalUsd)} de capital en caja.`,
     bullets: [
       pulse.topPriorityLabel,
+      ...(issueCount > 0
+        ? [
+            `Auditoría de datos: encontré ${issueCount} ${issueCount === 1 ? 'error' : 'errores'} (ej. ${report.dataIssues[0].productName}: ${report.dataIssues[0].title.toLowerCase()}) que puedes corregir aquí mismo.`,
+          ]
+        : ['Auditoría de datos limpia: sin precios en $0 ni existencias en negativo.']),
       report.restockItems.length > 0
         ? `${report.restockItems.length} producto(s) piden reposición pronta según tu velocidad de ventas.`
         : 'Tus productos de alta salida tienen stock cubierto por ahora.',
@@ -2759,20 +3328,30 @@ export function askTowerAiGuide(
         : 'Sin capital estancado crítico en este momento.',
     ],
     highlightBox:
-      'Puedes preguntarme qué comprar si vas a la capital, pedir un combo para rotar mercancía lenta o revisar tu sencillo en Caja.',
+      'Puedes preguntarme cómo funciona cualquier parte de la app, revisar errores en tus datos, qué comprar para tu viaje o cómo actualizar paso a paso.',
     actions: [
-      ...(report.restockItems.length > 0
+      ...(issueCount > 0
+        ? [
+            {
+              id: 'gen_audit',
+              label: `Corregir Datos (${issueCount})`,
+              kind: 'open_data_auditor' as const,
+              primary: true,
+            },
+          ]
+        : report.restockItems.length > 0
         ? [{ id: 'gen_restock', label: 'Ver lista de compra', kind: 'open_restock_list' as const, primary: true }]
         : [{ id: 'gen_caja', label: 'Ir a Caja', kind: 'go_to_caja' as const, primary: true }]),
+      { id: 'gen_tutor', label: 'Aprende la App', kind: 'open_app_tutor' },
       ...(report.slowProducts.length > 0
         ? [{ id: 'gen_slow', label: 'Ver estancados', kind: 'open_slow_stock_list' as const }]
         : []),
     ],
     followUpPrompts: [
+      '📘 Enséñame cómo funciona la app paso a paso',
+      '🛠️ Revisar y corregir errores en mis datos',
       '🛒 Voy a comprar / ir a la capital: ¿qué llevo?',
-      '🎁 Ármame un combo con lo que poco se vende',
-      '💵 Revisar caja, sencillo y prioridad de hoy',
-      '🛑 ¿Qué productos debo dejar de comprar?',
+      '🔄 Cómo actualizar la app sin perder datos',
     ],
   };
 }

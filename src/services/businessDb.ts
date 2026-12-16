@@ -1098,6 +1098,7 @@ export async function updateInventoryItemDetails(
     // BLOCK: MICRO_RETAIL_PACK_ENGINE
     quickCode?: string;
     microRetailEnabled?: boolean;
+    packPrice?: number;
     openPackUnits?: number;
     brazoName?: string;
     packsPerBrazo?: number;
@@ -1132,6 +1133,7 @@ export async function updateInventoryItemDetails(
   if (patch.unitsPerBulk !== undefined) payload.unitsPerBulk = Math.max(0, Math.min(10000, +patch.unitsPerBulk.toFixed(2)));
   if (patch.bulkCost !== undefined) payload.bulkCost = Math.max(0, +patch.bulkCost.toFixed(4));
   if (patch.microRetailEnabled !== undefined) payload.microRetailEnabled = Boolean(patch.microRetailEnabled);
+  if (patch.packPrice !== undefined) payload.packPrice = patch.packPrice > 0 ? +patch.packPrice.toFixed(4) : deleteField();
   if (patch.openPackUnits !== undefined) payload.openPackUnits = Math.max(0, Math.min(10000, +patch.openPackUnits.toFixed(3)));
   if (patch.brazoName !== undefined) payload.brazoName = truncate(patch.brazoName.trim(), 24);
   if (patch.packsPerBrazo !== undefined) payload.packsPerBrazo = Math.max(0, Math.min(10000, Math.round(patch.packsPerBrazo)));

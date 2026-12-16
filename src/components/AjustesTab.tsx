@@ -151,6 +151,7 @@ interface AjustesTabProps {
   appUpdateStatus: AppUpdateStatus;
   onCheckUpdate: () => Promise<void>;
   onApplyUpdate: () => Promise<void>;
+  onOpenUpdateGuide?: () => void;
   onClearRateLogs: (scope: 'before_today' | 'all') => Promise<number>;
   onLinkLocalToCloud: () => Promise<void>;
   onChangeMasterPin: (newPin: string) => Promise<void>;
@@ -219,6 +220,7 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
   appUpdateStatus,
   onCheckUpdate,
   onApplyUpdate,
+  onOpenUpdateGuide,
   onClearRateLogs,
   onLinkLocalToCloud,
   onChangeMasterPin,
@@ -2345,31 +2347,43 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
               .
             </p>
           </div>
-          {appUpdateStatus.updateAvailable ? (
-            <button
-              type="button"
-              disabled={appUpdateStatus.applying}
-              onClick={() => void onApplyUpdate()}
-              className="min-h-[42px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>{appUpdateStatus.applying ? 'Actualizando…' : 'Actualizar Ahora'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={appUpdateStatus.checking || appUpdateStatus.applying}
-              onClick={() => void onCheckUpdate()}
-              className="min-h-[42px] px-4 py-2 rounded-xl border theme-btn-outline text-xs font-semibold disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <RefreshCw
-                className={`w-4 h-4 text-[var(--accent-text)] ${appUpdateStatus.checking ? 'animate-spin' : ''}`}
-              />
-              <span>
-                {appUpdateStatus.checking ? 'Buscando…' : 'Buscar Actualización'}
-              </span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenUpdateGuide && (
+              <button
+                type="button"
+                onClick={onOpenUpdateGuide}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl border theme-btn-outline text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <HelpCircle className="w-4 h-4 text-[var(--accent-text)]" />
+                <span>Guía y Novedades</span>
+              </button>
+            )}
+            {appUpdateStatus.updateAvailable ? (
+              <button
+                type="button"
+                disabled={appUpdateStatus.applying}
+                onClick={() => void onApplyUpdate()}
+                className="min-h-[42px] px-4 py-2 rounded-xl theme-btn-primary text-xs font-bold disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>{appUpdateStatus.applying ? 'Actualizando…' : 'Actualizar Ahora'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={appUpdateStatus.checking || appUpdateStatus.applying}
+                onClick={() => void onCheckUpdate()}
+                className="min-h-[42px] px-4 py-2 rounded-xl border theme-btn-outline text-xs font-semibold disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 text-[var(--accent-text)] ${appUpdateStatus.checking ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {appUpdateStatus.checking ? 'Buscando…' : 'Buscar Actualización'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

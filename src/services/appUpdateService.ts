@@ -70,6 +70,118 @@ export function formatBuildLabel(isoOrEmpty?: string): string {
   });
 }
 
+// // BLOCK: APP_UPDATE_GUIDE
+export interface AppReleaseHighlight {
+  id: string;
+  tag: string;
+  title: string;
+  summary: string;
+  userBenefit: string;
+  targetTab?: 'caja' | 'inv' | 'fia' | 'set';
+}
+
+export interface AppRecommendedAdjustment {
+  id: string;
+  title: string;
+  detail: string;
+  actionLabel?: string;
+  targetTab?: 'caja' | 'inv' | 'fia' | 'set';
+  actionKind?: 'go_to_tab' | 'open_data_auditor';
+}
+
+const LAST_SEEN_BUILD_STORAGE_KEY = 'mi_negocio_last_seen_build_v1';
+
+export const APP_RELEASE_NOTES: AppReleaseHighlight[] = [
+  {
+    id: 'rel_update_guide_auditor',
+    tag: 'Nuevo',
+    title: 'Guía de Actualizaciones + TORRE IA Tutor y Corrector de Datos',
+    summary:
+      'Ahora puedes revisar cambios antes de actualizar paso a paso, aprender cómo funciona cada módulo en TORRE IA y corregir precios o stocks con error en un toque.',
+    userBenefit:
+      'Evita dudas al actualizar, capacita nuevos cajeros rápido y detecta artículos con precio $0, venta por debajo del costo o stock negativo.',
+    targetTab: 'caja',
+  },
+  {
+    id: 'rel_micro_retail',
+    tag: 'Mejora',
+    title: 'Venta Fraccionada al Detal (Unidades Sueltas, Cajetillas y Brazos)',
+    summary:
+      'Permite vender por unidad suelta, cajetilla o brazo/cartón con código corto rápido (sin código de barras) y apertura automática de cajetillas selladas.',
+    userBenefit:
+      'Ideal para cigarros sueltos, caramelos, chupetas o galletas: descuenta exacto sin descuadrar tus cajetillas completas.',
+    targetTab: 'inv',
+  },
+  {
+    id: 'rel_tower_ai_guide',
+    tag: 'Inteligencia Local',
+    title: 'Asistente TORRE IA en Lenguaje Natural (100% Offline)',
+    summary:
+      'Pregunta qué comprar para tu viaje, qué productos frenar, cómo armar combos naturales del día o cómo usar cada herramienta sin gastar saldo ni internet.',
+    userBenefit:
+      'Respuestas inmediatas conectadas directamente a tu inventario, velocidad de venta y efectivo real en caja.',
+    targetTab: 'caja',
+  },
+  {
+    id: 'rel_responsive_scale',
+    tag: 'Ajuste Visual',
+    title: 'Ajuste Móvil para Pantallas Estándar (360px+) y Puesto Comercial',
+    summary:
+      'Se mejoraron buscadores, tarjetas y botones en teléfonos compactos y se actualizó la etiqueta del modo ambulante a «Puesto Comercial».',
+    userBenefit:
+      'Todo cabe en pantalla sin desbordes horizontales ni textos cortados.',
+    targetTab: 'set',
+  },
+];
+
+export const APP_RECOMMENDED_ADJUSTMENTS: AppRecommendedAdjustment[] = [
+  {
+    id: 'adj_audit_data',
+    title: 'Revisa si hay errores de precios o stock',
+    detail:
+      'Abre «Corregir Datos» en TORRE IA para detectar productos en negativo, sin precio de venta o con paquete mal configurado.',
+    actionLabel: 'Revisar errores',
+    actionKind: 'open_data_auditor',
+  },
+  {
+    id: 'adj_micro_retail_setup',
+    title: 'Activa Venta Fraccionada en tus artículos sueltos',
+    detail:
+      'En Inventarios edita cigarros, chupetas o galletas, activa «Venta Fraccionada al Detal» y asígnales un código corto de 2–4 letras.',
+    actionLabel: 'Ir a Inventarios',
+    targetTab: 'inv',
+    actionKind: 'go_to_tab',
+  },
+  {
+    id: 'adj_verify_rate',
+    title: 'Confirma la tasa del día y tu turno',
+    detail:
+      'Al terminar de actualizar, verifica en la barra superior que la tasa BCV/$ y tu modo (Local o Puesto Comercial) estén al día.',
+    actionLabel: 'Ir a Caja',
+    targetTab: 'caja',
+    actionKind: 'go_to_tab',
+  },
+];
+
+export function hasUnseenBuildNotes(currentBuildId: string = CURRENT_BUILD_ID): boolean {
+  if (typeof window === 'undefined' || !currentBuildId || currentBuildId === 'dev') return false;
+  try {
+    const prev = window.localStorage.getItem(LAST_SEEN_BUILD_STORAGE_KEY);
+    return Boolean(prev && prev !== currentBuildId);
+  } catch {
+    return false;
+  }
+}
+
+export function markCurrentBuildNotesSeen(currentBuildId: string = CURRENT_BUILD_ID): void {
+  if (typeof window === 'undefined' || !currentBuildId) return;
+  try {
+    window.localStorage.setItem(LAST_SEEN_BUILD_STORAGE_KEY, currentBuildId);
+  } catch {
+    // ignore storage limits
+  }
+}
+
 async function fetchServerVersion(): Promise<AppVersionInfo | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
   try {

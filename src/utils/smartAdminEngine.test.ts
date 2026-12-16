@@ -15,6 +15,7 @@ import {
   analyzeUserHabits,
   appendSmartAdminHabitEvent,
   askTowerAiGuide,
+  auditBusinessDataErrors,
   buildNaturalTowerAiComboName,
   buildTowerAiDailyPulse,
   computeAvailableCapitalUsd,
@@ -24,6 +25,7 @@ import {
   pruneSmartAdminHabitProfile,
   resetSmartAdminHabitsInProfile,
   TOWER_AI_ADMIN_GUIDE_SECTIONS,
+  TOWER_AI_APP_LESSONS,
 } from './smartAdminEngine';
 
 const DAY_MS = 86400000;
@@ -984,6 +986,152 @@ test('TORRE IA Interactive Guide answers trip restock, rescue combo, stop buying
   assert.equal(generalReply.intent, 'general');
   assert.ok(generalReply.followUpPrompts.length >= 3);
 });
+
+test('TOWER_AI_DATA_AUDITOR detects actionable catalog errors and clean baseline', () => {
+  const dirtyInventory: InventoryItem[] = [
+    makeItem({ id: 'p_neg', name: 'Refresco 2L', quantity: -3, salePrice: 2.5, costPrice: 1.5 }),
+    makeItem({ id: 'p_zero', name: 'Sal 1Kg', quantity: 10, salePrice: 0, costPrice: 0.5 }),
+    makeItem({ id: 'p_loss', name: 'Aceite 1L', quantity: 8, salePrice: 2.0, costPrice: 2.4 }),
+    makeItem({
+      id: 'p_cig',
+      name: 'Cigarros Consul',
+      quantity: 25,
+      unit: 'Unid.',
+      salePrice: 0.25,
+      costPrice: 0.15,
+      microRetailEnabled: true,
+      unitsPerPack: 20,
+      packPrice: 6.0, // > 20 * 0.25 ($5.00)
+      openPackUnits: 22, // >= unitsPerPack (20)
+    }),
+    makeItem({
+      id: 'p_bulk',
+      name: 'Arroz Blanco',
+      quantity: 24,
+      salePrice: 1.5,
+      costPrice: 1.0,
+      unitsPerBulk: 12,
+      bulkCost: 30, // expected 12, huge mismatch
+    }),
+    makeItem({ id: 'p_dup1', name: 'Pan Canilla', quantity: 5, salePrice: 0.8, costPrice: 0.4 }),
+    makeItem({ id: 'p_dup2', name: 'pan canilla', quantity: 4, salePrice: 0.8, costPrice: 0.4 }),
+  ];
+
+  const issues = auditBusinessDataErrors({ inventory: dirtyInventory, rate: 55 });
+  assert.ok(issues.some((i) => i.kind === 'negative_stock' && i.productId === 'p_neg'));
+  assert.ok(issues.some((i) => i.kind === 'missing_sale_price' && i.productId === 'p_zero'));
+  assert.ok(issues.some((i) => i.kind === 'selling_at_loss' && i.productId === 'p_loss'));
+  assert.ok(
+    issues.some(
+      (i) =>
+        i.kind === 'invalid_micro_retail_open' &&
+        i.productId === 'p_cig' &&
+        i.suggestedNumber === 2
+    )
+  );
+  assert.ok(issues.some((i) => i.kind === 'overpriced_pack' && i.productId === 'p_cig'));
+  assert.ok(
+    issues.some(
+      (i) =>
+        i.kind === 'invalid_bulk_cost_ratio' &&
+        i.productId === 'p_bulk' &&
+        i.suggestedNumber === 12
+    )
+  );
+  assert.ok(issues.some((i) => i.kind === 'duplicate_product_name'));
+
+  // Invalid exchange rate detected too
+  const badRateIssues = auditBusinessDataErrors({ inventory: [], rate: 0 });
+  assert.equal(badRateIssues[0]?.kind, 'invalid_exchange_rate');
+
+  // Healthy catalog produces 0 issues
+  const cleanInventory: InventoryItem[] = [
+    makeItem({ id: 'p_ok1', name: 'Harina PAN', quantity: 20, salePrice: 1.4, costPrice: 0.95 }),
+    makeItem({
+      id: 'p_ok2',
+      name: 'Belmont 20',
+      quantity: 35,
+      salePrice: 0.25,
+      costPrice: 0.14,
+      microRetailEnabled: true,
+      unitsPerPack: 20,
+      packPrice: 4.5,
+      openPackUnits: 15,
+    }),
+  ];
+  assert.equal(auditBusinessDataErrors({ inventory: cleanInventory, rate: 55 }).length, 0);
+
+  // generateSmartAdminReport emits data_audit insight when dirty
+  const report = generateSmartAdminReport({
+    transactions: [],
+    inventory: dirtyInventory,
+    combos: [],
+    rate: 55,
+    currentOpMode: 'store',
+    habitProfile: DEFAULT_EMPTY_PROFILE,
+  });
+  assert.ok(report.dataIssues.length >= 6);
+  const auditInsight = report.insights.find((ins) => ins.type === 'data_audit');
+  assert.ok(auditInsight);
+  assert.equal(auditInsight?.primaryActionKind, 'open_data_auditor');
+});
+
+const DEFAULT_EMPTY_PROFILE: SmartAdminHabitProfile = {
+  events: [],
+  dismissedIds: {},
+  slowWindowDays: 21,
+  assistantCollapsed: false,
+};
+
+test('TOWER_AI_APP_TUTOR and APP_UPDATE_GUIDE intents answer step-by-step in Spanish', () => {
+  assert.ok(TOWER_AI_APP_LESSONS.length >= 5);
+  assert.equal(detectTowerAiGuideIntent('¿Cómo vendo cigarros sueltos y cajetillas?'), 'app_tutorial');
+  assert.equal(detectTowerAiGuideIntent('Revisar y corregir errores en mis datos'), 'data_audit');
+  assert.equal(detectTowerAiGuideIntent('Cómo actualizar la app sin perder datos'), 'app_update');
+
+  const baseInv: InventoryItem[] = [
+    makeItem({ id: 'p_err', name: 'Café Molido', quantity: -2, salePrice: 4, costPrice: 2.5 }),
+  ];
+  const report = generateSmartAdminReport({
+    transactions: [],
+    inventory: baseInv,
+    combos: [],
+    rate: 55,
+    currentOpMode: 'store',
+    habitProfile: DEFAULT_EMPTY_PROFILE,
+  });
+
+  const tutorReply = askTowerAiGuide('¿Cómo vendo unidades sueltas y cajetillas?', {
+    report,
+    inventory: baseInv,
+    businessName: 'Bodega Test',
+    rate: 55,
+  });
+  assert.equal(tutorReply.intent, 'app_tutorial');
+  assert.ok(tutorReply.bullets.length >= 3);
+  assert.ok(tutorReply.actions.some((a) => a.kind === 'go_to_inventarios'));
+
+  const auditReply = askTowerAiGuide('Revisar errores en mis datos', {
+    report,
+    inventory: baseInv,
+    businessName: 'Bodega Test',
+    rate: 55,
+  });
+  assert.equal(auditReply.intent, 'data_audit');
+  assert.ok(auditReply.bullets.some((b) => /Café Molido/i.test(b)));
+  assert.ok(auditReply.actions.some((a) => a.kind === 'open_data_auditor'));
+
+  const updateReply = askTowerAiGuide('Cómo actualizar la app sin perder datos', {
+    report,
+    inventory: baseInv,
+    businessName: 'Bodega Test',
+    rate: 55,
+  });
+  assert.equal(updateReply.intent, 'app_update');
+  assert.ok(updateReply.bullets.some((b) => /Paso 1/i.test(b)));
+  assert.ok(updateReply.actions.some((a) => a.kind === 'open_update_guide'));
+});
+
 
 
 

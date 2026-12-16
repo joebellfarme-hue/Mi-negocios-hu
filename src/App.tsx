@@ -44,6 +44,7 @@ import { QuickModeToggle } from './components/blocks/Block2ModeSwitcher';
 // BLOCK: SMART_ADMIN_UI
 import { Block4CombosPanel } from './components/blocks/Block4CombosPanel';
 import { Block4RouteLoadoutModal } from './components/blocks/Block4RouteLoadout';
+import { BlockAppUpdateGuideModal } from './components/blocks/BlockAppUpdateGuideModal';
 import { BlockSmartAdminCard } from './components/blocks/BlockSmartAdminCard';
 // BLOCK: SMART_ADMIN_UPSELL_CARD
 import { BlockSmartAdminUpsellCard } from './components/blocks/BlockSmartAdminUpsellCard';
@@ -160,6 +161,8 @@ import {
   AppUpdateStatus,
   checkForAppUpdate,
   getAppUpdateStatus,
+  hasUnseenBuildNotes,
+  markCurrentBuildNotesSeen,
   subscribeAppUpdate,
 } from './services/appUpdateService';
 import { computeStaffPinSignature } from './services/recoveryService';
@@ -509,6 +512,12 @@ export default function App() {
   const [appUpdateStatus, setAppUpdateStatus] = useState<AppUpdateStatus>(() =>
     getAppUpdateStatus()
   );
+  // BLOCK: APP_UPDATE_GUIDE & // BLOCK: TOWER_AI_DATA_AUDITOR
+  const [updateGuideOpen, setUpdateGuideOpen] = useState(false);
+  const [unseenBuildNotes, setUnseenBuildNotes] = useState<boolean>(() =>
+    hasUnseenBuildNotes()
+  );
+  const [openAuditorSignal, setOpenAuditorSignal] = useState(0);
 
   // Modals
   const [rateModalOpen, setRateModalOpen] = useState(false);
@@ -3230,6 +3239,7 @@ export default function App() {
       // BLOCK: MICRO_RETAIL_PACK_ENGINE
       quickCode?: string;
       microRetailEnabled?: boolean;
+      packPrice?: number;
       openPackUnits?: number;
       brazoName?: string;
       packsPerBrazo?: number;
@@ -3295,6 +3305,10 @@ export default function App() {
                 delete next.microRetailEnabled;
                 delete next.openPackUnits;
               }
+            }
+            if (patch.packPrice !== undefined) {
+              if (patch.packPrice > 0) next.packPrice = +patch.packPrice.toFixed(4);
+              else delete next.packPrice;
             }
             if (patch.openPackUnits !== undefined) {
               if (patch.openPackUnits > 0 && next.quantity > 0) {
@@ -3367,6 +3381,45 @@ export default function App() {
     } catch (err) {
       console.error(err);
       pushToast('error', 'No se pudo actualizar la ficha del producto');
+      throw err;
+    }
+  };
+
+  const handleAdjustItemQuantity = async (item: InventoryItem, delta: number) => {
+    try {
+      if (!isSandbox && isCloud && firebaseUser) {
+        await adjustInventoryQuantity(activeOwnerUid, item, delta);
+      } else {
+        await commitLocalOrSandbox((prev) => ({
+          ...prev,
+          inventory: prev.inventory.map((x) => {
+            if (x.id !== item.id) return x;
+            if (x.microRetailEnabled && x.unitsPerPack && x.unitsPerPack > 1 && delta < 0) {
+              const ded = deductMicroRetailStock({
+                totalUnits: x.quantity,
+                openPackUnits: x.openPackUnits,
+                unitsPerPack: x.unitsPerPack,
+                deductUnits: Math.abs(delta),
+                preferSealed: false,
+              });
+              const nextInv = { ...x, quantity: ded.nextTotalUnits };
+              if (ded.nextOpenPackUnits > 0) nextInv.openPackUnits = ded.nextOpenPackUnits;
+              else delete nextInv.openPackUnits;
+              return nextInv;
+            }
+            const nextQty = +(x.quantity + delta).toFixed(3);
+            const nextInv = { ...x, quantity: nextQty };
+            if (nextInv.openPackUnits !== undefined) {
+              if (nextQty <= 0) delete nextInv.openPackUnits;
+              else nextInv.openPackUnits = Math.min(nextQty, nextInv.openPackUnits);
+            }
+            return nextInv;
+          }),
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+      pushToast('error', 'No se pudo ajustar el inventario');
       throw err;
     }
   };
@@ -4579,6 +4632,10 @@ export default function App() {
           appUpdateStatus={appUpdateStatus}
           onCheckUpdate={handleManualCheckUpdate}
           onApplyUpdate={applyAppUpdate}
+          onOpenUpdateGuide={() => {
+            setUnseenBuildNotes(false);
+            setUpdateGuideOpen(true);
+          }}
           onError={(msg) => pushToast('error', msg)}
           onSuccess={(msg) => pushToast('success', msg)}
         />
@@ -4588,6 +4645,18 @@ export default function App() {
           canNavigateTabs={false}
           isAdmin={false}
           isCreator={false}
+          onOpenUpdateGuide={() => {
+            setUnseenBuildNotes(false);
+            setUpdateGuideOpen(true);
+          }}
+        />
+        <BlockAppUpdateGuideModal
+          open={updateGuideOpen}
+          onClose={() => setUpdateGuideOpen(false)}
+          appUpdateStatus={appUpdateStatus}
+          onCheckUpdate={handleManualCheckUpdate}
+          onApplyUpdate={applyAppUpdate}
+          canNavigateTabs={false}
         />
         <LegalModal
           open={legalOpen}
@@ -4847,6 +4916,22 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setUnseenBuildNotes(false);
+                      setUpdateGuideOpen(true);
+                    }}
+                    className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <Download className="w-4 h-4 text-[var(--accent-text)]" />
+                    <span>
+                      {appUpdateStatus.updateAvailable
+                        ? 'Guía: Actualizar App Ahora'
+                        : 'Guía de Actualización y Novedades'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     disabled={appUpdateStatus.checking || appUpdateStatus.applying}
                     onClick={() => {
                       setMobileMenuOpen(false);
@@ -4854,10 +4939,10 @@ export default function App() {
                     }}
                     className="w-full min-h-[44px] px-3 rounded-lg flex items-center gap-2.5 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
                   >
-                    <Download className="w-4 h-4" />
+                    <RefreshCw className="w-4 h-4" />
                     <span>
                       {appUpdateStatus.updateAvailable
-                        ? 'Actualizar App Ahora'
+                        ? 'Aplicar Actualización Directo'
                         : appUpdateStatus.checking
                         ? 'Buscando actualización…'
                         : 'Buscar Actualización'}
@@ -4900,19 +4985,64 @@ export default function App() {
 
       {appUpdateStatus.updateAvailable && (
         <div className="bg-blue-600 text-white">
-          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium">
-              Hay una nueva actualización de Mi Negocio Móvil lista para aplicar (sin perder tus datos).
+              Hay una nueva actualización lista para aplicar paso a paso (sin perder inventario ni ventas).
             </span>
-            <button
-              type="button"
-              disabled={appUpdateStatus.applying}
-              onClick={() => void applyAppUpdate()}
-              className="min-h-[34px] px-3 py-1 rounded-lg bg-white text-blue-700 font-bold hover:bg-blue-50 disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{appUpdateStatus.applying ? 'Actualizando…' : 'Actualizar Ahora'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setUnseenBuildNotes(false);
+                  setUpdateGuideOpen(true);
+                }}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-blue-700/80 text-white border border-white/30 font-semibold hover:bg-blue-800 inline-flex items-center gap-1 shrink-0"
+              >
+                <span>Ver cambios y paso a paso</span>
+              </button>
+              <button
+                type="button"
+                disabled={appUpdateStatus.applying}
+                onClick={() => void applyAppUpdate()}
+                className="min-h-[34px] px-3 py-1 rounded-lg bg-white text-blue-700 font-bold hover:bg-blue-50 disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{appUpdateStatus.applying ? 'Actualizando…' : 'Actualizar Ahora'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!appUpdateStatus.updateAvailable && unseenBuildNotes && (
+        <div className="bg-emerald-600 text-white">
+          <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium">
+              Tu app se actualizó con nuevas mejoras (Guía de Ajustes, Tutor y Corrector de Datos).
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  markCurrentBuildNotesSeen(appUpdateStatus.currentBuildId);
+                  setUnseenBuildNotes(false);
+                  setUpdateGuideOpen(true);
+                }}
+                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white text-emerald-800 font-bold hover:bg-emerald-50 shrink-0"
+              >
+                Ver qué cambió
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  markCurrentBuildNotesSeen(appUpdateStatus.currentBuildId);
+                  setUnseenBuildNotes(false);
+                }}
+                className="min-h-[32px] px-2 py-1 rounded-lg text-white/90 hover:bg-emerald-700 text-[11px] font-semibold"
+              >
+                Ocultar
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -4972,17 +5102,15 @@ export default function App() {
           )}
           <button
             type="button"
-            disabled={appUpdateStatus.checking || appUpdateStatus.applying}
-            onClick={() => void handleManualCheckUpdate()}
-            className="hidden sm:inline-flex items-center gap-1 text-slate-600 hover:text-blue-700 hover:underline font-semibold disabled:opacity-50"
+            onClick={() => {
+              setUnseenBuildNotes(false);
+              setUpdateGuideOpen(true);
+            }}
+            className="hidden sm:inline-flex items-center gap-1 text-slate-600 hover:text-blue-700 hover:underline font-semibold"
           >
             <Download className="w-3.5 h-3.5" />
             <span>
-              {appUpdateStatus.updateAvailable
-                ? 'Actualizar App'
-                : appUpdateStatus.checking
-                ? 'Buscando…'
-                : 'Buscar actualización'}
+              {appUpdateStatus.updateAvailable ? 'Guía y Actualizar' : 'Novedades / Actualizar'}
             </span>
           </button>
           <span className="truncate max-w-full">
@@ -5058,6 +5186,13 @@ export default function App() {
                   restockPausedAtTs: paused ? Date.now() : 0,
                 });
               }}
+              onUpdateItemDetails={handleUpdateItemDetails}
+              onAdjustItemQuantity={handleAdjustItemQuantity}
+              onOpenUpdateGuide={() => {
+                setUnseenBuildNotes(false);
+                setUpdateGuideOpen(true);
+              }}
+              openAuditorSignal={openAuditorSignal}
               onToast={pushToast}
             />
           ) : (
@@ -5849,43 +5984,7 @@ export default function App() {
             onCreateReturnable={handleCreateReturnable}
             onRecordReturnableReturn={handleRecordReturnableReturn}
             onDeleteReturnable={isBusinessOwner ? handleDeleteReturnable : undefined}
-            onAdjustQuantity={async (item, delta) => {
-              try {
-                if (!isSandbox && isCloud && firebaseUser) {
-                  await adjustInventoryQuantity(activeOwnerUid, item, delta);
-                } else {
-                  await commitLocalOrSandbox((prev) => ({
-                    ...prev,
-                    inventory: prev.inventory.map((x) => {
-                      if (x.id !== item.id) return x;
-                      if (x.microRetailEnabled && x.unitsPerPack && x.unitsPerPack > 1 && delta < 0) {
-                        const ded = deductMicroRetailStock({
-                          totalUnits: x.quantity,
-                          openPackUnits: x.openPackUnits,
-                          unitsPerPack: x.unitsPerPack,
-                          deductUnits: Math.abs(delta),
-                          preferSealed: false,
-                        });
-                        const nextInv = { ...x, quantity: ded.nextTotalUnits };
-                        if (ded.nextOpenPackUnits > 0) nextInv.openPackUnits = ded.nextOpenPackUnits;
-                        else delete nextInv.openPackUnits;
-                        return nextInv;
-                      }
-                      const nextQty = +(x.quantity + delta).toFixed(3);
-                      const nextInv = { ...x, quantity: nextQty };
-                      if (nextInv.openPackUnits !== undefined) {
-                        if (nextQty <= 0) delete nextInv.openPackUnits;
-                        else nextInv.openPackUnits = Math.min(nextQty, nextInv.openPackUnits);
-                      }
-                      return nextInv;
-                    }),
-                  }));
-                }
-              } catch (err) {
-                console.error(err);
-                pushToast('error', 'No se pudo ajustar el inventario');
-              }
-            }}
+            onAdjustQuantity={handleAdjustItemQuantity}
             onRequestDeleteProduct={(item) => {
               setPinInput('');
               setPendingDelete({ kind: 'inv', item });
@@ -6046,6 +6145,10 @@ export default function App() {
             appUpdateStatus={appUpdateStatus}
             onCheckUpdate={handleManualCheckUpdate}
             onApplyUpdate={applyAppUpdate}
+            onOpenUpdateGuide={() => {
+              setUnseenBuildNotes(false);
+              setUpdateGuideOpen(true);
+            }}
             onClearRateLogs={async (scope) => {
               const todayDt = nowStr().dt;
               const targetLogs =
@@ -6531,6 +6634,30 @@ export default function App() {
         isAdmin={currentStaff.role === 'admin'}
         isCreator={showCreatorTab}
         onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenUpdateGuide={() => {
+          setUnseenBuildNotes(false);
+          setUpdateGuideOpen(true);
+        }}
+      />
+
+      {/* // BLOCK: APP_UPDATE_GUIDE */}
+      <BlockAppUpdateGuideModal
+        open={updateGuideOpen}
+        onClose={() => setUpdateGuideOpen(false)}
+        appUpdateStatus={appUpdateStatus}
+        onCheckUpdate={handleManualCheckUpdate}
+        onApplyUpdate={applyAppUpdate}
+        canNavigateTabs={true}
+        onNavigateTab={(tab) => handleSelectTab(tab)}
+        onOpenDataAuditor={
+          isSmartAdminUnlocked
+            ? () => {
+                handleSelectTab('caja');
+                setOpenAuditorSignal((n) => n + 1);
+              }
+            : undefined
+        }
+        dataIssuesCount={isSmartAdminUnlocked ? smartAdminReport.dataIssues.length : 0}
       />
 
       {/* Support & Referral Modal */}
