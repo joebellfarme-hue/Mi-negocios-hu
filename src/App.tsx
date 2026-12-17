@@ -4826,10 +4826,17 @@ function MainApp({ onOpenMarketingKit }: { onOpenMarketingKit: () => void }) {
               onClick={() => setRateConverterOpen(true)}
               title="Conversor rápido $ ↔ Bs y Tasa"
               aria-label="Abrir conversor de tasa y calculadora dólares a bolívares"
-              className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[40px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] hover:bg-[var(--bg-hover)] text-[11px] sm:text-xs font-semibold text-[var(--text-primary)] font-mono-num whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[38px] px-2 sm:px-2.5 py-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] hover:bg-[var(--bg-hover)] text-right whitespace-nowrap shrink-0 transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-              <span>{formatNum(activeRate, 2)} Bs</span>
+              <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0 hidden min-[380px]:inline" />
+              <span className="leading-tight">
+                <span className="block text-[9px] uppercase font-bold tracking-wide text-[var(--text-muted)]">
+                  Tasa BCV
+                </span>
+                <span className="block text-[11px] sm:text-xs font-extrabold font-mono-num text-emerald-600 dark:text-emerald-400">
+                  {formatNum(activeRate, 2)} Bs/$
+                </span>
+              </span>
             </button>
 
             <button

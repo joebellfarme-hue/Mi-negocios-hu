@@ -3216,22 +3216,37 @@ export const CajaTab: React.FC<CajaTabProps> = ({
 
           {/* // BLOCK: MICRO_RETAIL_POS_AND_INVENTORY */}
           {selectedProductObj && isMicroRetailItem(selectedProductObj) && selectedMicroBreakdown && (
-            <div className="rounded-xl bg-violet-50/80 border border-violet-200 p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                <span className="font-bold text-violet-900">
-                  Venta Fraccionada / Presentación
-                </span>
-                <span className="font-mono-num text-violet-800 font-semibold">
-                  {selectedMicroBreakdown.summaryBadgeEs ||
-                    formatQtyWithUnit(selectedProductObj.quantity, selectedProductObj.unit)}
+            <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3 space-y-2.5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                    {selectedProductObj.name} · Al Detal
+                  </p>
+                  <p className="text-[11px] font-mono-num text-emerald-700 font-semibold mt-0.5">
+                    Stock:{' '}
+                    {selectedMicroBreakdown.summaryBadgeEs ||
+                      formatQtyWithUnit(selectedProductObj.quantity, selectedProductObj.unit)}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  Fraccionado
                 </span>
               </div>
 
-              {selectedMicroBreakdown.isLastPackOpen && (
-                <p className="text-[11px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1">
-                  Última {selectedMicroBreakdown.packName.toLowerCase()} abierta:{' '}
-                  {formatNum(selectedMicroBreakdown.looseUnits, 0)} unid. disponibles (0 selladas).
-                </p>
+              {(selectedMicroBreakdown.isLastPackOpen || selectedMicroBreakdown.looseUnits > 0) && (
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="truncate">
+                      {selectedMicroBreakdown.isLastPackOpen
+                        ? `Última ${selectedMicroBreakdown.packName.toLowerCase()} abierta: quedan ${formatNum(selectedMicroBreakdown.looseUnits, 0)} unid.`
+                        : `${selectedMicroBreakdown.packName} abierta: quedan ${formatNum(selectedMicroBreakdown.looseUnits, 0)} unid.`}
+                    </span>
+                  </span>
+                  <span className="font-mono-num font-bold text-amber-800 shrink-0">
+                    {selectedMicroBreakdown.isLastPackOpen ? '0 selladas' : 'Abierta'}
+                  </span>
+                </div>
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -3246,21 +3261,24 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                         setQtyStr(String(opt.unitsPerPresentation));
                         setPriceStr(formatUnitPriceInput(opt.effectiveUnitPriceUsd));
                       }}
-                      className={`min-h-[44px] px-2 py-1.5 rounded-lg border text-left transition-colors tap-feedback ${
+                      className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-center transition-colors tap-feedback ${
                         active
-                          ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
-                          : 'border-violet-200 bg-white text-slate-800 hover:bg-violet-100/70'
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-blue-300'
                       }`}
                     >
                       <span className="block text-[11px] font-bold truncate">{opt.shortLabel}</span>
+                      <span className="block text-sm font-extrabold font-mono-num leading-tight mt-0.5">
+                        {formatUsd(opt.presentationPriceUsd)}
+                      </span>
                       <span
-                        className={`block text-[10px] font-mono-num ${
-                          active ? 'text-violet-100' : 'text-violet-700 font-semibold'
+                        className={`block text-[10px] font-mono-num mt-0.5 ${
+                          active ? 'text-blue-100' : 'text-[var(--text-secondary)]'
                         }`}
                       >
-                        {formatUsd(opt.presentationPriceUsd)}
+                        {formatBs(opt.presentationPriceUsd, rate)}
                         {opt.unitsPerPresentation > 1
-                          ? ` (${formatNum(opt.unitsPerPresentation, 0)}u)`
+                          ? ` · ${formatNum(opt.unitsPerPresentation, 0)}u`
                           : ''}
                       </span>
                     </button>
@@ -3269,8 +3287,8 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[10px] font-semibold text-violet-800">
-                  Sumar directo a factura:
+                <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                  Sumar rápido:
                 </span>
                 <button
                   type="button"
@@ -3284,7 +3302,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       preferSealed: false,
                     });
                   }}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-[11px] font-bold text-violet-900 hover:bg-violet-100 tap-feedback"
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800 hover:bg-blue-100 tap-feedback"
                 >
                   +1 Unid.
                 </button>
@@ -3300,7 +3318,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       preferSealed: false,
                     });
                   }}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-[11px] font-bold text-violet-900 hover:bg-violet-100 tap-feedback"
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800 hover:bg-blue-100 tap-feedback"
                 >
                   +2 Unid.
                 </button>
@@ -3318,13 +3336,16 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                           preferSealed: true,
                         })
                       }
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-violet-700 text-white text-[11px] font-bold hover:bg-violet-800 tap-feedback"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 tap-feedback"
                     >
                       +1 {packOpt.shortLabel} ({formatUsd(packOpt.presentationPriceUsd)})
                     </button>
                   );
                 })()}
               </div>
+              <p className="text-[10px] text-[var(--text-muted)] leading-snug">
+                Auto-apertura activa: si se acaba el paquete abierto, abre el siguiente automáticamente.
+              </p>
             </div>
           )}
 
@@ -3392,67 +3413,103 @@ export const CajaTab: React.FC<CajaTabProps> = ({
 
           {/* Deli / Scale Weight Mode when selected product is sold by Kg */}
           {activeUnit === 'Kg' && selectedProductObj && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] p-2.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
-                  <Scale className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  <span>Balanza / Venta al Peso ({formatUsd(parsedPrice)}/Kg)</span>
-                </span>
-                <div className="inline-flex rounded-lg border theme-pill-group p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setScaleMode('weight')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                      scaleMode === 'weight' ? 'theme-pill-active' : 'theme-pill'
-                    }`}
-                  >
-                    Por Peso (g / Kg)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScaleMode('amount');
-                      if (currentSubtotal > 0 && !scaleAmountStr) {
-                        setScaleAmountStr(
-                          scaleCurrency === 'VES'
-                            ? String(+(currentSubtotal * rate).toFixed(2))
-                            : String(+currentSubtotal.toFixed(2))
-                        );
-                      }
-                    }}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                      scaleMode === 'amount' ? 'theme-pill-active' : 'theme-pill'
-                    }`}
-                  >
-                    Por Monto ($ / Bs)
-                  </button>
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2.5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--text-primary)]">
+                    <Scale className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">{selectedProductObj.name} · Balanza</span>
+                  </span>
+                  <p className="text-[11px] font-mono-num text-[var(--text-secondary)] mt-0.5">
+                    Precio base: <strong className="text-[var(--text-primary)]">{formatUsd(parsedPrice)}/Kg</strong> ·{' '}
+                    {formatBs(parsedPrice, rate)}/Kg
+                  </p>
                 </div>
+                <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  Al Peso
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] p-0.5 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setScaleMode('weight')}
+                  className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    scaleMode === 'weight'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Por Peso (g / Kg)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScaleMode('amount');
+                    if (currentSubtotal > 0 && !scaleAmountStr) {
+                      setScaleAmountStr(
+                        scaleCurrency === 'VES'
+                          ? String(+(currentSubtotal * rate).toFixed(2))
+                          : String(+currentSubtotal.toFixed(2))
+                      );
+                    }
+                  }}
+                  className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    scaleMode === 'amount'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Por Monto ($ / Bs)
+                </button>
               </div>
 
               {scaleMode === 'weight' ? (
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { label: '100 g', kg: '0.1' },
-                    { label: '250 g', kg: '0.25' },
-                    { label: '500 g', kg: '0.5' },
-                    { label: '1 Kg', kg: '1' },
-                  ].map((preset) => (
-                    <button
-                      key={preset.kg}
-                      type="button"
-                      onClick={() => setQtyStr(preset.kg)}
-                      className={`min-h-[34px] rounded-lg border text-[11px] font-bold font-mono-num transition-colors ${
-                        parseNum(qtyStr) === Number(preset.kg)
-                          ? 'theme-pill-active border-[var(--accent-primary)]'
-                          : 'theme-btn-outline'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { label: '100 g', kg: '0.1' },
+                      { label: '250 g', kg: '0.25' },
+                      { label: '500 g', kg: '0.5' },
+                      { label: '1 Kg', kg: '1' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.kg}
+                        type="button"
+                        onClick={() => setQtyStr(preset.kg)}
+                        className={`min-h-[36px] rounded-xl border text-[11px] font-bold font-mono-num transition-colors ${
+                          parseNum(qtyStr) === Number(preset.kg)
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                            : 'theme-btn-outline'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  {parsedQty > 0 && (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Equivalente a cobrar:
+                        </p>
+                        <p className="font-mono-num font-extrabold text-emerald-700">
+                          {formatUsd(currentSubtotal)} · {formatBs(currentSubtotal, rate)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Peso exacto
+                        </p>
+                        <p className="font-mono-num font-bold text-[var(--text-primary)]">
+                          {formatNum(parsedQty, 3)} Kg ({Math.round(parsedQty * 1000)} g)
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <div className="flex gap-1.5 items-center">
                     <input
                       type="text"
@@ -3464,13 +3521,13 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                           ? 'Cliente pide monto en $ (ej. 2.50)'
                           : 'Cliente pide monto en Bs (ej. 150)'
                       }
-                      className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border theme-input text-xs font-mono-num"
+                      className="flex-1 min-h-[38px] px-2.5 py-1 rounded-xl border theme-input text-xs font-mono-num"
                     />
-                    <div className="inline-flex rounded-lg border theme-pill-group overflow-hidden shrink-0">
+                    <div className="inline-flex rounded-xl border theme-pill-group overflow-hidden shrink-0">
                       <button
                         type="button"
                         onClick={() => handleScaleAmountInput(scaleAmountStr, 'USD')}
-                        className={`px-2.5 min-h-[36px] text-[11px] font-bold ${
+                        className={`px-3 min-h-[38px] text-[11px] font-bold ${
                           scaleCurrency === 'USD' ? 'theme-pill-active' : 'theme-pill'
                         }`}
                       >
@@ -3479,7 +3536,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleScaleAmountInput(scaleAmountStr, 'VES')}
-                        className={`px-2.5 min-h-[36px] text-[11px] font-bold ${
+                        className={`px-3 min-h-[38px] text-[11px] font-bold ${
                           scaleCurrency === 'VES' ? 'theme-pill-active' : 'theme-pill'
                         }`}
                       >
@@ -3488,10 +3545,24 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                     </div>
                   </div>
                   {parsedQty > 0 && (
-                    <p className="text-[11px] font-mono-num text-[var(--accent-text)] font-semibold">
-                      Despachar: <strong>{formatNum(parsedQty, 3)} Kg</strong> (
-                      {Math.round(parsedQty * 1000)} g) · Descuenta exacto del stock
-                    </p>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-semibold text-emerald-800">
+                          Cliente pide por monto:
+                        </p>
+                        <p className="text-xs sm:text-sm font-extrabold font-mono-num text-emerald-700">
+                          {formatUsd(currentSubtotal)} · {formatBs(currentSubtotal, rate)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-semibold text-slate-600">
+                          Equivalente exacto
+                        </p>
+                        <p className="text-xs font-extrabold font-mono-num text-slate-900">
+                          {formatNum(parsedQty, 3)} Kg ({Math.round(parsedQty * 1000)} g)
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}
@@ -3578,15 +3649,15 @@ export const CajaTab: React.FC<CajaTabProps> = ({
           </button>
 
           {cart.length > 0 && (
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 text-xs">
+            <div className="rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-bold text-slate-900">
+                <p className="font-bold text-[var(--text-primary)]">
                   Artículos en factura ({cart.length}):
                 </p>
                 <button
                   type="button"
                   onClick={handleOpenDraftPreview}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Vista previa</span>
@@ -3594,11 +3665,13 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               </div>
               <ul className="space-y-1.5">
                 {cart.map((item, idx) => (
-                  <li key={idx} className="flex items-start justify-between gap-2 text-slate-700">
+                  <li key={idx} className="flex items-start justify-between gap-2 text-[var(--text-secondary)]">
                     <div className="min-w-0 flex-1">
                       <p className="truncate">
                         {item.description} ={' '}
-                        <strong className="font-mono-num">{formatUsd(item.subtotal)}</strong>
+                        <strong className="font-mono-num text-[var(--text-primary)]">
+                          {formatUsd(item.subtotal)}
+                        </strong>
                       </p>
                       {item.comboComponents && item.comboComponents.length > 0 && (
                         <p className="text-[10px] text-amber-700 truncate">
@@ -3616,15 +3689,38 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   </li>
                 ))}
               </ul>
-              <div className="pt-2 border-t border-slate-200 font-bold text-slate-900 font-mono-num space-y-0.5">
-                {ivaToChargeUsd > 0 && (
-                  <p className="text-[11px] font-normal text-slate-600">
-                    Subtotal: {formatUsd(subtotalToChargeUsd)} · IVA ({formatNum(ivaPercent, 0)}%):{' '}
-                    {formatUsd(ivaToChargeUsd)}
-                  </p>
-                )}
-                <p>
-                  Total Factura: {formatUsd(billToChargeUsd)} ({formatBs(billToChargeUsd, rate)})
+              {ivaToChargeUsd > 0 && (
+                <div className="pt-2 border-t border-[var(--border-subtle)] font-mono-num text-[11px] text-[var(--text-secondary)]">
+                  Subtotal: {formatUsd(subtotalToChargeUsd)} · IVA ({formatNum(ivaPercent, 0)}%):{' '}
+                  {formatUsd(ivaToChargeUsd)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Hero Total Summary Card */}
+          {billToChargeUsd > 0 && (
+            <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white p-3.5 flex items-center justify-between gap-3 shadow-sm">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  {txType === 'income' ? 'TOTAL A COBRAR' : 'TOTAL A REGISTRAR'}
+                </p>
+                <p className="text-2xl font-extrabold font-mono-num tracking-tight mt-0.5">
+                  {formatUsd(billToChargeUsd)}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <span
+                  className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                    txType === 'income'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                      : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
+                  }`}
+                >
+                  {txType === 'income' ? (splitMode ? 'Pago Mixto' : 'Contado') : 'Egreso'}
+                </span>
+                <p className="text-sm sm:text-base font-extrabold font-mono-num text-emerald-400 mt-1">
+                  {formatBs(billToChargeUsd, rate)}
                 </p>
               </div>
             </div>
@@ -3845,7 +3941,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                 </div>
 
                 <div
-                  className={`rounded-xl px-3 py-2 text-xs font-mono-num space-y-1 border ${
+                  className={`rounded-2xl p-3 text-xs font-mono-num space-y-2 border ${
                     billToChargeUsd <= 0
                       ? 'bg-slate-100 border-slate-200 text-slate-600'
                       : splitTotals.remainingUsd > 0.02
@@ -3861,43 +3957,74 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                   </div>
                   {billToChargeUsd > 0 && (
                     <div className="flex items-center justify-between gap-2 font-bold">
-                      <span className="font-sans">
+                      <span className="font-sans inline-flex items-center gap-1.5">
                         {splitTotals.remainingUsd > 0.02
                           ? 'Saldo restante:'
                           : splitTotals.remainingUsd < -0.01
-                          ? 'Cambio / Vuelto:'
+                          ? 'Cambio / Vuelto Exacto:'
                           : 'Estado:'}
                       </span>
-                      <span>
-                        {splitTotals.remainingUsd > 0.02
-                          ? `${formatUsd(splitTotals.remainingUsd)} · ${formatBs(
-                              splitTotals.remainingUsd,
-                              rate
-                            )}`
-                          : splitTotals.remainingUsd < -0.01
-                          ? `${formatUsd(Math.abs(splitTotals.remainingUsd))} · ${formatBs(
-                              Math.abs(splitTotals.remainingUsd),
-                              rate
-                            )}`
-                          : 'Pago completo exacto ✓'}
-                      </span>
+                      {splitTotals.remainingUsd > 0.02 ? (
+                        <span>
+                          {formatUsd(splitTotals.remainingUsd)} ·{' '}
+                          {formatBs(splitTotals.remainingUsd, rate)}
+                        </span>
+                      ) : splitTotals.remainingUsd < -0.01 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-sans font-bold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Vuelto: {formatUsd(Math.abs(splitTotals.remainingUsd))}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-sans font-bold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Pago exacto ✓
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
 
                 {/* Split change / Vuelto UI when split payments exceed invoice total */}
                 {txType === 'income' && splitTotals.remainingUsd < -0.01 && (
-                  <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-2.5 space-y-2">
+                  <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                        <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Cambio / Vuelto Exacto</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-bold">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {splitChangeMode &&
+                        Math.abs(Math.abs(splitTotals.remainingUsd) - changeTotals.totalGivenUsd) >
+                          0.02
+                          ? 'Por cuadrar'
+                          : 'Vuelto cuadrado ✓'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-white border border-emerald-200 px-2.5 py-2">
+                        <p className="text-[10px] font-semibold text-slate-500">Vuelto en Divisas</p>
+                        <p className="text-sm font-extrabold font-mono-num text-emerald-700">
+                          {formatUsd(Math.abs(splitTotals.remainingUsd))}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white border border-emerald-200 px-2.5 py-2">
+                        <p className="text-[10px] font-semibold text-slate-500">Equivalente en Bs</p>
+                        <p className="text-sm font-extrabold font-mono-num text-blue-700">
+                          {formatBs(Math.abs(splitTotals.remainingUsd), rate)}
+                        </p>
+                      </div>
+                    </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-emerald-900">
-                        Vuelto a entregar: {formatUsd(Math.abs(splitTotals.remainingUsd))}
+                      <span className="text-[10px] text-emerald-900">
+                        Calculado a tasa {formatNum(rate, 2)} Bs/$
                       </span>
                       <button
                         type="button"
                         onClick={() =>
                           handleToggleSplitChangeMode(Math.abs(splitTotals.remainingUsd))
                         }
-                        className="px-2 py-1 rounded-lg bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
+                        className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
                       >
                         {splitChangeMode ? 'Ocultar desglose' : 'Dividir vuelto ($ y Bs)'}
                       </button>
@@ -4088,25 +4215,57 @@ export const CajaTab: React.FC<CajaTabProps> = ({
 
                   {billToChargeUsd > 0 && paidNum > 0 && (
                     <div
-                      className={`rounded-lg px-3 py-2 text-xs font-mono-num space-y-2 ${
+                      className={`rounded-2xl p-3 text-xs font-mono-num space-y-2 border ${
                         changeUsd >= 0
-                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                          : 'bg-amber-50 border border-amber-200 text-amber-800'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
                       }`}
                     >
                       {changeUsd >= 0 ? (
-                        <div className="flex items-center justify-between gap-2 font-semibold">
-                          <span>
-                            Vuelto: {formatUsd(changeUsd)} · {formatBs(changeUsd, rate)}
-                          </span>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap font-sans">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                              <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>Cambio / Vuelto Exacto</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              {changeUsd > 0.01 ? 'Vuelto listo ✓' : 'Pago exacto ✓'}
+                            </span>
+                          </div>
                           {changeUsd > 0.01 && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSplitChangeMode(changeUsd)}
-                              className="px-2 py-1 rounded-md bg-white border border-emerald-300 text-[10px] font-sans font-bold text-emerald-800 hover:bg-emerald-100 shrink-0"
-                            >
-                              {splitChangeMode ? 'Ocultar' : 'Dividir $ y Bs'}
-                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="rounded-xl bg-white border border-emerald-200 px-2.5 py-2">
+                                <p className="font-sans text-[10px] font-semibold text-slate-500">
+                                  Vuelto en Divisas
+                                </p>
+                                <p className="text-sm font-extrabold font-mono-num text-emerald-700">
+                                  {formatUsd(changeUsd)}
+                                </p>
+                              </div>
+                              <div className="rounded-xl bg-white border border-emerald-200 px-2.5 py-2">
+                                <p className="font-sans text-[10px] font-semibold text-slate-500">
+                                  Equivalente en Bs
+                                </p>
+                                <p className="text-sm font-extrabold font-mono-num text-blue-700">
+                                  {formatBs(changeUsd, rate)}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                          {changeUsd > 0.01 && (
+                            <div className="flex items-center justify-between gap-2 font-sans">
+                              <span className="text-[10px] text-emerald-800">
+                                Tasa {formatNum(rate, 2)} Bs/$
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSplitChangeMode(changeUsd)}
+                                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 shrink-0"
+                              >
+                                {splitChangeMode ? 'Ocultar' : 'Dividir $ y Bs'}
+                              </button>
+                            </div>
                           )}
                         </div>
                       ) : (
@@ -4117,7 +4276,7 @@ export const CajaTab: React.FC<CajaTabProps> = ({
                       )}
 
                       {changeUsd > 0.01 && splitChangeMode && (
-                        <div className="space-y-1.5 pt-1 border-t border-emerald-200 font-sans">
+                        <div className="space-y-1.5 pt-1.5 border-t border-emerald-200 font-sans">
                           {changeRows.map((row) => (
                             <div key={row.id} className="grid grid-cols-12 gap-1.5 items-center">
                               <select
@@ -4229,9 +4388,16 @@ export const CajaTab: React.FC<CajaTabProps> = ({
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmitInvoice()}
-              className="sm:col-span-7 min-h-[48px] rounded-xl theme-btn-primary text-sm font-semibold disabled:opacity-60 transition-colors tap-feedback"
+              className="sm:col-span-7 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-xs disabled:opacity-60 transition-colors tap-feedback"
             >
-              {submitting ? 'Guardando…' : 'Registrar Factura'}
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {submitting
+                  ? 'Guardando…'
+                  : txType === 'income'
+                  ? 'Confirmar Cobro y Emitir Ticket'
+                  : 'Registrar Egreso / Compra'}
+              </span>
             </button>
           </div>
         </div>

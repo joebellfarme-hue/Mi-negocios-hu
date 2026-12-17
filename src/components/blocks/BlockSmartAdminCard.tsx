@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  Bot,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -739,136 +740,174 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
         aria-label="TORRE IA · Tu Administradora Inteligente"
         className="surface-card rounded-2xl border border-[var(--border-subtle)] overflow-hidden mb-3"
       >
-        {/* Crisp Control-Tower Header Strip */}
-        <div className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-card-muted)]/70">
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left flex-1"
-          >
-            <span className="w-8 h-8 rounded-xl bg-slate-900 text-white dark:bg-indigo-600 inline-flex items-center justify-center shrink-0">
-              <Radio className="w-4 h-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm">
-                <h2 className="font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
-                  TORRE IA
-                </h2>
-                <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                <span className="text-[11px] font-semibold text-[var(--text-secondary)] truncate">
-                  Tu Administradora Inteligente
-                </span>
-                <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                <span
-                  className={`text-[11px] font-bold font-mono-num whitespace-nowrap ${
-                    report.totalActiveInsights > 0
-                      ? 'text-[var(--accent-text)]'
-                      : 'text-emerald-700 dark:text-emerald-300'
+        {/* Crisp Control-Tower Dark Gradient Hero */}
+        <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-emerald-950 text-white px-3 sm:px-4 py-2.5 sm:py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left flex-1"
+            >
+              <span className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 inline-flex items-center justify-center shrink-0">
+                <Bot className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm">
+                  <h2 className="font-black tracking-tight text-white whitespace-nowrap">
+                    TORRE IA · Tu Administradora
+                  </h2>
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap ${
+                      report.totalActiveInsights > 0
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-emerald-500 text-slate-950'
+                    }`}
+                  >
+                    {report.totalActiveInsights > 0
+                      ? `${report.totalActiveInsights} ${report.totalActiveInsights === 1 ? 'alerta' : 'alertas'}`
+                      : 'ACTIVA'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-emerald-300/90 truncate">
+                  100% Offline · Sin internet ni APIs
+                </p>
+              </div>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
+              {report.slowProducts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTrackAction('slow_stock');
+                    setShowSlowStockModal(true);
+                  }}
+                  title={`Ver capital estancado (${formatUsd(report.totalSlowLockedCapitalUsd)})`}
+                  className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <Tag className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="hidden sm:inline">Estancado</span>
+                  <span className="font-mono-num">({report.slowProducts.length})</span>
+                </button>
+              )}
+              {report.restockItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openRestockModal}
+                  className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 text-emerald-300" />
+                  <span className="hidden sm:inline">Lista Compra</span>
+                  <span className="font-mono-num">({report.restockItems.length})</span>
+                </button>
+              )}
+              {hasDismissedInsights && !collapsed && (
+                <button
+                  type="button"
+                  onClick={onResetDismissed}
+                  title="Mostrar sugerencias ocultadas"
+                  className="min-h-[34px] px-2 py-1 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">Restaurar</span>
+                </button>
+              )}
+              {report.dataIssues.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTrackAction('data_auditor');
+                    setGuideViewMode('auditor');
+                    setShowAdminGuideModal(true);
+                  }}
+                  title="Revisar y corregir errores detectados en precios o inventario"
+                  className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Corregir</span>
+                  <span className="font-mono-num">({report.dataIssues.length})</span>
+                </button>
+              )}
+              {/* // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI */}
+              <button
+                type="button"
+                onClick={() => {
+                  onTrackAction('admin_guide');
+                  setGuideViewMode('chat');
+                  setShowAdminGuideModal(true);
+                }}
+                title="Abrir Guía Interactiva y Tutor de TORRE IA"
+                aria-label="Abrir Guía Interactiva"
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Guía y Tutor</span>
+                <span className="sm:hidden">Guía</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                aria-expanded={!collapsed}
+                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+              >
+                <span>{collapsed ? 'Abrir' : 'Ocultar'}</span>
+                {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {!collapsed && (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl bg-white/10 border border-white/10 p-2 sm:p-2.5 min-w-0">
+                <p className="text-[10px] text-slate-300 font-semibold truncate">Ventas Hoy</p>
+                <p
+                  className={`text-xs sm:text-sm font-black font-mono-num text-white truncate ${
+                    privacyMode ? 'privacy-blur select-none' : ''
                   }`}
                 >
-                  {report.totalActiveInsights > 0
-                    ? `${report.totalActiveInsights} ${report.totalActiveInsights === 1 ? 'alerta' : 'alertas'}`
-                    : 'Al día'}
-                </span>
+                  {formatUsd(report.dailyPulse.todaySalesUsd)}
+                </p>
               </div>
-              <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                Motor local offline · Capital ref. ({report.capitalSourceLabel}):{' '}
-                <strong
-                  className={`font-mono-num text-[var(--text-primary)] ${
+              <div className="rounded-xl bg-white/10 border border-white/10 p-2 sm:p-2.5 min-w-0">
+                <p className="text-[10px] text-slate-300 font-semibold truncate">
+                  Caja Libre ({report.capitalSourceLabel})
+                </p>
+                <p
+                  className={`text-xs sm:text-sm font-black font-mono-num text-emerald-300 truncate ${
                     privacyMode ? 'privacy-blur select-none' : ''
                   }`}
                 >
                   {formatUsd(report.availableCapitalUsd)}
-                </strong>
-              </p>
-            </div>
-          </button>
-
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
-            {report.slowProducts.length > 0 && (
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => {
-                  onTrackAction('slow_stock');
-                  setShowSlowStockModal(true);
-                }}
-                title={`Ver capital estancado (${formatUsd(report.totalSlowLockedCapitalUsd)})`}
-                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <Tag className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-                <span className="hidden sm:inline">Estancado</span>
-                <span className="font-mono-num">({report.slowProducts.length})</span>
-              </button>
-            )}
-            {report.restockItems.length > 0 && (
-              <button
-                type="button"
-                onClick={openRestockModal}
-                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <ClipboardList className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="hidden sm:inline">Lista Compra</span>
-                <span className="font-mono-num">({report.restockItems.length})</span>
-              </button>
-            )}
-            {hasDismissedInsights && !collapsed && (
-              <button
-                type="button"
-                onClick={onResetDismissed}
-                title="Mostrar sugerencias ocultadas"
-                className="min-h-[34px] px-2 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span className="hidden sm:inline">Restaurar</span>
-              </button>
-            )}
-            {report.dataIssues.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onTrackAction('data_auditor');
-                  setGuideViewMode('auditor');
+                  onTrackAction('admin_guide');
+                  setGuideViewMode('chat');
                   setShowAdminGuideModal(true);
+                  handleAskGuide('¿Qué compro hoy?');
                 }}
-                title="Revisar y corregir errores detectados en precios o inventario"
-                className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border border-amber-400/60 bg-amber-500/12 text-amber-800 dark:text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                className={`rounded-xl p-2 sm:p-2.5 text-left min-w-0 transition-colors ${
+                  report.restockItems.length > 0
+                    ? 'bg-amber-500/20 border border-amber-400/35 hover:bg-amber-500/30'
+                    : 'bg-white/10 border border-white/10 hover:bg-white/15'
+                }`}
               >
-                <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Corregir</span>
-                <span className="font-mono-num">({report.dataIssues.length})</span>
+                <p className="text-[10px] text-amber-200 font-semibold truncate">Alertas Stock</p>
+                <p className="text-xs sm:text-sm font-black font-mono-num text-amber-300 truncate">
+                  {report.restockItems.length > 0
+                    ? `${report.restockItems.length} ${report.restockItems.length === 1 ? 'crítica' : 'críticas'}`
+                    : 'Stock al día ✓'}
+                </p>
               </button>
-            )}
-            {/* // BLOCK: TOWER_AI_ADMIN_GUIDE & // BLOCK: TOWER_AI_INTERACTIVE_GUIDE_UI */}
-            <button
-              type="button"
-              onClick={() => {
-                onTrackAction('admin_guide');
-                setGuideViewMode('chat');
-                setShowAdminGuideModal(true);
-              }}
-              title="Abrir Guía Interactiva y Tutor de TORRE IA"
-              aria-label="Abrir Guía Interactiva"
-              className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-              <span className="hidden sm:inline">Guía y Tutor</span>
-              <span className="sm:hidden">Guía</span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleCollapsed}
-              aria-expanded={!collapsed}
-              className="min-h-[34px] px-2 sm:px-2.5 py-1 rounded-xl border theme-btn-outline text-[11px] font-semibold inline-flex items-center gap-1"
-            >
-              <span>{collapsed ? 'Abrir' : 'Ocultar'}</span>
-              {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Collapsible TORRE IA Body */}
         {!collapsed && (
-          <div className="p-2.5 sm:p-3.5 space-y-2.5 sm:space-y-3 border-t border-[var(--border-subtle)] transition-opacity duration-200">
+          <div className="p-2.5 sm:p-3.5 space-y-2.5 sm:space-y-3 transition-opacity duration-200">
             {/* // BLOCK: TOWER_AI_HABIT_ADAPTATION — Daily Executive Pulse ("Resumen TORRE IA") */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/45 p-2.5 sm:p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -893,10 +932,24 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                   </div>
                 </div>
 
-                {report.dailyPulse.peakHoursLabel && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono-num flex-wrap">
-                    <Clock className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
-                    <span>Pico: {report.dailyPulse.peakHoursLabel}</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onTrackAction('admin_guide');
+                      setGuideViewMode('chat');
+                      setShowAdminGuideModal(true);
+                      handleAskGuide('¿Qué compro hoy?');
+                    }}
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+                  >
+                    <MessageSquare className="w-3 h-3" />
+                    <span>¿Qué compro hoy?</span>
+                  </button>
+                  {report.dailyPulse.peakHoursLabel && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono-num flex-wrap">
+                      <Clock className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
+                      <span>Pico: {report.dailyPulse.peakHoursLabel}</span>
                     {report.dailyPulse.preferredModeLabelForSlot && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -906,7 +959,8 @@ export const BlockSmartAdminCard: React.FC<BlockSmartAdminCardProps> = ({
                       </>
                     )}
                   </span>
-                )}
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]/70">

@@ -525,6 +525,14 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
 
   const cartTotal = cart.reduce((sum, x) => sum + x.subtotal, 0);
   const totalOwed = fiados.reduce((sum, x) => sum + x.amountUsd, 0);
+  const overdueCount = useMemo(
+    () =>
+      fiados.filter((f) => {
+        const { light } = classifyDueDateTrafficLight(f.dueDate, f.dateStr);
+        return light === 'red';
+      }).length,
+    [fiados]
+  );
   const uniqueClientsCount = useMemo(() => {
     const names = new Set(
       fiados.map((f) => f.clientName.trim().toLowerCase()).filter(Boolean)
@@ -578,28 +586,42 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Customer-Service Priority: Cuentas Pendientes FIRST on mobile (order-1 lg:order-2) for instant balance lookup & payments */}
       <div className="order-1 lg:order-2 lg:col-span-7 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Cuentas Pendientes ({filteredFiados.length})
-            </h2>
-            <p className="text-xs font-bold font-mono-num text-blue-700 mt-0.5">
-              Total por cobrar: {formatUsd(totalOwed)} / {formatBs(totalOwed, rate)}
-              {uniqueClientsCount > 0 ? (
-                <span className="font-sans font-medium text-slate-500">
-                  {' '}· {uniqueClientsCount} {uniqueClientsCount === 1 ? 'cliente' : 'clientes'}
+        <div className="rounded-2xl bg-gradient-to-r from-slate-900 to-blue-950 text-white p-4 space-y-3 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold">
+                Total por Cobrar · Cuentas Pendientes ({filteredFiados.length})
+              </p>
+              <p className="text-2xl font-black font-mono-num leading-tight mt-0.5">
+                {formatUsd(totalOwed)}
+              </p>
+              <p className="text-xs font-mono-num text-emerald-300 font-semibold mt-0.5">
+                {formatBs(totalOwed, rate)}
+              </p>
+            </div>
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              {overdueCount > 0 ? (
+                <span className="px-2.5 py-1 rounded-xl bg-red-500/20 text-red-200 border border-red-400/30 text-[11px] font-bold">
+                  {overdueCount} {overdueCount === 1 ? 'vencido' : 'vencidos'}
                 </span>
-              ) : null}
-            </p>
+              ) : (
+                <span className="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-[11px] font-bold">
+                  Al día ✓
+                </span>
+              )}
+              <p className="text-[11px] text-slate-300">
+                {uniqueClientsCount} {uniqueClientsCount === 1 ? 'cliente activo' : 'clientes activos'}
+              </p>
+              <button
+                type="button"
+                onClick={() => jumpToNewFiado()}
+                className="lg:hidden inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-500 transition-colors shrink-0 mt-0.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nuevo Fiado</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => jumpToNewFiado()}
-            className="lg:hidden inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Nuevo Fiado</span>
-          </button>
         </div>
 
         {fiados.length > 0 && (
@@ -632,7 +654,7 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
               : 'No hay coincidencias para esa búsqueda.'}
           </p>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="space-y-3">
             {filteredFiados.map((fiado) => {
               const phone =
                 fiado.customerPhone ||
@@ -652,6 +674,18 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
                   daysLeft,
                 })
               );
+              const dotCls =
+                light === 'red'
+                  ? 'bg-red-500'
+                  : light === 'amber'
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-500';
+              const cardBorderCls =
+                light === 'red'
+                  ? 'border-2 border-red-400/70'
+                  : light === 'amber'
+                  ? 'border border-amber-300'
+                  : 'border border-[var(--border-subtle)]';
               const lightPillCls =
                 light === 'red'
                   ? 'bg-red-100 text-red-700 border-red-200'
@@ -661,7 +695,7 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
               const lightLabel =
                 daysLeft !== null
                   ? daysLeft < 0
-                    ? `Vencido (${Math.abs(daysLeft)}d)`
+                    ? `Vencido hace ${Math.abs(daysLeft)}d`
                     : daysLeft === 0
                     ? 'Vence hoy'
                     : `Vence en ${daysLeft}d`
@@ -669,45 +703,76 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
               return (
                 <div
                   key={fiado.id}
-                  className="py-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3"
+                  className={`rounded-2xl bg-[var(--bg-card)] p-3.5 space-y-2.5 shadow-2xs ${cardBorderCls}`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-slate-900">{fiado.clientName}</p>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${lightPillCls}`}
-                      >
-                        {lightLabel}
-                      </span>
-                      {phone && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-slate-500">
-                          <Phone className="w-3 h-3" />
-                          <span>{phone}</span>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotCls}`} />
+                        <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">
+                          {fiado.clientName}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${lightPillCls}`}
+                        >
+                          {lightLabel}
                         </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-600 break-words">
-                      {fiado.dateStr}
-                      {fiado.dueDate ? ` · Límite: ${fiado.dueDate}` : ''} — {fiado.description}
-                    </p>
-                    {paidUsd > 0 && (
-                      <p className="text-[11px] font-mono-num text-emerald-700 font-semibold">
-                        Abonado: {formatUsd(paidUsd)} · Restante: {formatUsd(fiado.amountUsd)}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)] flex flex-wrap items-center gap-x-2">
+                        <span>{fiado.dateStr}{fiado.dueDate ? ` · Límite: ${fiado.dueDate}` : ''}</span>
+                        {phone && (
+                          <span className="inline-flex items-center gap-1 font-mono-num">
+                            <Phone className="w-3 h-3" />
+                            <span>{phone}</span>
+                          </span>
+                        )}
                       </p>
-                    )}
+                    </div>
+
+                    <div className="text-right font-mono-num shrink-0">
+                      <p className={`text-base font-black ${light === 'red' ? 'text-red-600' : 'text-[var(--text-primary)]'}`}>
+                        {formatUsd(fiado.amountUsd)}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {formatBs(fiado.amountUsd, rate)}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                    <div className="text-right font-mono-num mr-1">
-                      <p className="text-sm font-bold text-slate-900">{formatUsd(fiado.amountUsd)}</p>
-                      <p className="text-[11px] text-slate-500">{formatBs(fiado.amountUsd, rate)}</p>
-                    </div>
+                  <p className="text-xs text-[var(--text-secondary)] break-words">
+                    Detalle: {fiado.description}
+                  </p>
+                  {paidUsd > 0 && (
+                    <p className="text-[11px] font-mono-num text-emerald-700 font-semibold">
+                      Abonado: {formatUsd(paidUsd)} · Restante: {formatUsd(fiado.amountUsd)}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Enviar aviso de cobro por WhatsApp"
+                      className="flex-1 min-w-[165px] min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" />
+                      <span>Cobrar por WhatsApp</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => onRequestPayFiado(fiado)}
+                      className="min-h-[40px] px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shrink-0"
+                    >
+                      Abonar
+                    </button>
 
                     <button
                       type="button"
                       onClick={() => handleOpenAppendModal(fiado)}
                       title={`Agregar artículos / escanear a cuenta de ${fiado.clientName}`}
-                      className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1 text-xs font-semibold"
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors inline-flex items-center gap-1 text-xs font-semibold shrink-0"
                     >
                       <ScanLine className="w-3.5 h-3.5" />
                       <span>+ Ítems</span>
@@ -718,7 +783,7 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
                       onClick={() => jumpToNewFiado(fiado.clientName, phone)}
                       title={`Anotar nuevo fiado a ${fiado.clientName}`}
                       aria-label={`Anotar fiado a ${fiado.clientName}`}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border theme-btn-outline transition-colors shrink-0"
                     >
                       <UserPlus className="w-4 h-4" />
                     </button>
@@ -728,28 +793,9 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
                       onClick={() => handleCopyStatement(fiado)}
                       title="Copiar estado de cuenta"
                       aria-label="Copiar estado de cuenta"
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border theme-btn-outline transition-colors shrink-0"
                     >
                       <ReceiptText className="w-4 h-4" />
-                    </button>
-
-                    <a
-                      href={waHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Enviar aviso de cobro por WhatsApp"
-                      aria-label="Cobrar por WhatsApp"
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={() => onRequestPayFiado(fiado)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
-                    >
-                      Abonar
                     </button>
 
                     {currentStaff.role === 'admin' && (
@@ -757,7 +803,7 @@ export const FiadosTab: React.FC<FiadosTabProps> = ({
                         type="button"
                         onClick={() => onRequestDeleteFiado(fiado)}
                         title="Eliminar cuenta fiada (requiere clave maestra)"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-red-600 hover:bg-red-50 transition-colors shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
