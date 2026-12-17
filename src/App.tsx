@@ -56,6 +56,7 @@ import { InventariosTab } from './components/InventariosTab';
 import { LegalModal, LegalTab } from './components/LegalModal';
 import { LicenseLockScreen } from './components/LicenseLockScreen';
 import { DrawerHandoffInfo, LoginView, StorageMode } from './components/LoginView';
+import { MarketingKitView } from './components/MarketingKitView';
 import { Modal } from './components/Modal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PublicStorefrontView } from './components/PublicStorefrontView';
@@ -361,7 +362,7 @@ function clearPersistedShift(): void {
   }
 }
 
-export default function App() {
+function MainApp({ onOpenMarketingKit }: { onOpenMarketingKit: () => void }) {
   const [mode, setMode] = useState<StorageMode>(() => {
     try {
       const saved = localStorage.getItem(MODE_PREF_KEY);
@@ -6543,6 +6544,7 @@ export default function App() {
             onChangeSubView={setCreatorSubView}
             smartAdminDevPreview={creatorSmartAdminPreview}
             onToggleSmartAdminDevPreview={handleToggleCreatorSmartAdminPreview}
+            onOpenMarketingKit={onOpenMarketingKit}
             onToast={pushToast}
           />
         )}
@@ -7054,3 +7056,43 @@ const ToastStack: React.FC<{ toasts: ToastMessage[] }> = ({ toasts }) => {
     </div>
   );
 };
+
+export default function App() {
+  const [marketingKitOpen, setMarketingKitOpen] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('kit') === 'video';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleOpenMarketingKit = useCallback(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('kit', 'video');
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore
+    }
+    setMarketingKitOpen(true);
+  }, []);
+
+  const handleExitMarketingKit = useCallback(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('kit')) {
+        url.searchParams.delete('kit');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore
+    }
+    setMarketingKitOpen(false);
+  }, []);
+
+  if (marketingKitOpen) {
+    return <MarketingKitView onExit={handleExitMarketingKit} />;
+  }
+
+  return <MainApp onOpenMarketingKit={handleOpenMarketingKit} />;
+}

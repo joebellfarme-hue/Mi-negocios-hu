@@ -26,7 +26,6 @@ import {
 } from '../../types';
 import {
   formatBs,
-  formatNum,
   formatPackBreakdown,
   formatQtyWithUnit,
   formatUsd,

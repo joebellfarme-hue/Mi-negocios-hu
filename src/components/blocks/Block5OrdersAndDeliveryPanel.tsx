@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Bike,
   CheckCircle2,
   ClipboardCheck,
@@ -33,7 +32,6 @@ import {
 import { formatBs, formatUsd, makeDocId } from '../../utils/format';
 import { buildWhatsappUrl } from '../../utils/invoiceUtils';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
-import { QrCodeSvg } from '../QrCodeSvg';
 
 interface Block5OrdersAndDeliveryPanelProps {
   businessName: string;

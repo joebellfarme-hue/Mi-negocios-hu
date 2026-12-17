@@ -10,7 +10,6 @@ import {
   StaffMember,
   StaffRole,
   Transaction,
-  UnitType,
 } from '../types';
 import { formatBs, formatNum, formatUsd, nowStr, truncate } from './format';
 import { buildDailyClosingReport } from './invoiceUtils';

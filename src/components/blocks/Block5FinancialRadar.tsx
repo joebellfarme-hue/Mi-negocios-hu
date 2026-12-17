@@ -5,7 +5,6 @@ import {
   Crown,
   MessageCircle,
   Plus,
-  ShieldAlert,
   Star,
   TrendingUp,
 } from 'lucide-react';

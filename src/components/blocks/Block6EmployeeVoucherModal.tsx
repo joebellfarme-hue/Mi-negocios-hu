@@ -110,7 +110,6 @@ export const Block6EmployeeVoucherModal: React.FC<Block6EmployeeVoucherModalProp
   const invalidLines = computedItems.filter((x) => !x.ok);
   const validLines = computedItems.filter((x) => x.ok);
   const totalUsd = +validLines.reduce((s, x) => s + x.subtotal, 0).toFixed(2);
-  const totalBs = +(totalUsd * rate).toFixed(2);
 
   const remainingCredit = selectedBalance?.remainingCreditUsd ?? null;
   const exceedsCreditLimit =

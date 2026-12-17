@@ -7,7 +7,7 @@ import {
   SupplierPayable,
   Transaction,
 } from '../types';
-import { formatBs, formatNum, formatUsd } from './format';
+import { formatBs, formatUsd } from './format';
 import { getDaysUntilIsoDate } from './block4Logic';
 
 export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = {

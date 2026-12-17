@@ -98,6 +98,7 @@ interface CreatorPanelTabProps {
   // BLOCK: DEV_SMART_ADMIN_ROLLOUT
   smartAdminDevPreview: boolean;
   onToggleSmartAdminDevPreview: (enabled: boolean) => void;
+  onOpenMarketingKit?: () => void;
   onToast: (type: 'success' | 'error' | 'warning' | 'info', text: string) => void;
 }
 
@@ -129,6 +130,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   onChangeSubView,
   smartAdminDevPreview,
   onToggleSmartAdminDevPreview,
+  onOpenMarketingKit,
   onToast,
 }) => {
   const [filter, setFilter] = useState<'all' | 'trial' | 'active' | 'suspended'>('all');
@@ -1093,15 +1095,6 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     onToast('success', `Llave ${key} lista en la respuesta`);
   };
 
-  const handleCopyText = async (text: string, label = 'Texto copiado') => {
-    try {
-      await navigator.clipboard.writeText(text);
-      onToast('success', label);
-    } catch {
-      onToast('info', text);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Promo Counter & Active Pricing Banner */}
@@ -1212,6 +1205,17 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             {unreadMessagesCount > 0 ? ` · ${unreadMessagesCount} nuevos` : ''})
           </span>
         </button>
+
+        {onOpenMarketingKit && (
+          <button
+            type="button"
+            onClick={onOpenMarketingKit}
+            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-500 shadow-sm transition-colors"
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>Kit Video 9:16</span>
+          </button>
+        )}
       </div>
 
       {subView === 'licenses' ? (
