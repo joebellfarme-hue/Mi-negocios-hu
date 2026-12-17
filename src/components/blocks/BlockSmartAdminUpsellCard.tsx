@@ -12,9 +12,12 @@ import {
 } from 'lucide-react';
 import {
   applyOfflineActivationKey,
+  getEffectiveLicensePricing,
+  LicensePricingInfo,
   LocalLicenseState,
   SMART_ADMIN_PRICE_USD,
 } from '../../services/licenseService';
+import { LicenseStatus } from '../../types';
 
 interface BlockSmartAdminUpsellCardProps {
   businessName: string;
@@ -23,6 +26,8 @@ interface BlockSmartAdminUpsellCardProps {
   isAdmin: boolean;
   collapsed: boolean;
   hasPendingRequest?: boolean;
+  pricing?: LicensePricingInfo;
+  licenseStatus?: LicenseStatus;
   onToggleCollapsed: () => void;
   onRequestViaMessages: () => void;
   onLocalSmartAdminActivated?: (nextState: LocalLicenseState) => void;
@@ -35,6 +40,8 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
   isAdmin,
   collapsed,
   hasPendingRequest = false,
+  pricing: pricingProp,
+  licenseStatus = 'trial',
   onToggleCollapsed,
   onRequestViaMessages,
   onLocalSmartAdminActivated,
@@ -42,6 +49,8 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
 }) => {
   const [showKeyBox, setShowKeyBox] = useState(false);
   const [keyInput, setKeyInput] = useState('');
+  const pricing = pricingProp ?? getEffectiveLicensePricing(0);
+  const isPromo = pricing.isPromoActive;
 
   const handleApplyKey = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,8 +92,16 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
                 Tu Administradora Inteligente
               </span>
               <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 font-mono-num whitespace-nowrap">
-                ${SMART_ADMIN_PRICE_USD} USD
+              <span
+                className={`text-[11px] font-bold font-mono-num whitespace-nowrap ${
+                  isPromo
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {isPromo
+                  ? `Incluido en Promo $${pricing.promoPriceUsd}`
+                  : `+$${SMART_ADMIN_PRICE_USD} USD`}
               </span>
               {hasPendingRequest && (
                 <>
@@ -96,7 +113,9 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
               )}
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] truncate">
-              Combos por horario, reposición vs. capital, rescate de capital estancado y adaptación a tu rutina.
+              {isPromo
+                ? `Oferta primeras ${pricing.promoLimit} cuentas (quedan ${pricing.promoRemaining}): Todo Incluido por $${pricing.promoPriceUsd} · luego $${pricing.regularPriceUsd} + $${SMART_ADMIN_PRICE_USD}.`
+                : 'Combos por horario, reposición vs. capital, rescate de capital estancado y tutor + corrector de datos.'}
             </p>
           </div>
         </button>
@@ -108,7 +127,15 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
             className="min-h-[34px] px-2.5 py-1 rounded-xl btn-primary-gradient text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap tap-feedback"
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span>{hasPendingRequest ? 'Ver Solicitud' : `Solicitar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}</span>
+            <span>
+              {hasPendingRequest
+                ? 'Ver Solicitud'
+                : isPromo
+                ? licenseStatus === 'active'
+                  ? 'Reclamar TORRE IA (Promo)'
+                  : `Promo Todo Incluido ($${pricing.promoPriceUsd})`
+                : `Solicitar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
+            </span>
           </button>
 
           <button
@@ -150,18 +177,37 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-muted)]/50 p-2.5 space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
                 <Radio className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>Capital Estancado y Rutina</span>
+                <span>Capital Estancado y Corrector</span>
               </div>
               <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                Detecta mercancía parada con combos gancho, compara tu ritmo diario y adapta accesos según tu horario habitual.
+                Detecta mercancía parada con combos gancho, enseña la app paso a paso y corrige errores de precios o stock.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <p className="text-[11px] text-[var(--text-secondary)]">
-              <strong>TORRE IA</strong> funciona <strong>100% offline</strong> con tus datos locales, sin mensualidades ni consumo de API. Pago único:{' '}
-              <strong className="font-mono-num text-[var(--text-primary)]">${SMART_ADMIN_PRICE_USD} USD</strong>.
+              <strong>TORRE IA</strong> funciona <strong>100% offline</strong> con tus datos locales, sin mensualidades ni consumo de API.{' '}
+              {isPromo ? (
+                <>
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    Oferta primeras {pricing.promoLimit} cuentas (quedan {pricing.promoRemaining}):
+                  </strong>{' '}
+                  incluido gratis con tu licencia de{' '}
+                  <strong className="font-mono-num text-[var(--text-primary)]">
+                    ${pricing.promoPriceUsd} USD Todo Incluido
+                  </strong>{' '}
+                  (después del cupo #{pricing.promoLimit}: App ${pricing.regularPriceUsd} + TORRE IA ${SMART_ADMIN_PRICE_USD}).
+                </>
+              ) : (
+                <>
+                  Pago único adicional:{' '}
+                  <strong className="font-mono-num text-[var(--text-primary)]">
+                    +${SMART_ADMIN_PRICE_USD} USD
+                  </strong>{' '}
+                  (junto a la licencia de ${pricing.regularPriceUsd} USD).
+                </>
+              )}
               {!isAdmin && ' (Puedes consultarlo o pedirlo al administrador).'}
             </p>
 
@@ -183,7 +229,13 @@ export const BlockSmartAdminUpsellCard: React.FC<BlockSmartAdminUpsellCardProps>
                 className="min-h-[36px] px-3.5 py-1.5 rounded-xl btn-primary-gradient text-xs font-bold inline-flex items-center gap-1.5 tap-feedback"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>Solicitar TORRE IA por ${SMART_ADMIN_PRICE_USD} USD</span>
+                <span>
+                  {isPromo
+                    ? licenseStatus === 'active'
+                      ? 'Solicitar activación Promo ($0)'
+                      : `Activar Todo Incluido ($${pricing.promoPriceUsd} USD)`
+                    : `Solicitar TORRE IA por $${SMART_ADMIN_PRICE_USD} USD`}
+                </span>
               </button>
             </div>
           </div>

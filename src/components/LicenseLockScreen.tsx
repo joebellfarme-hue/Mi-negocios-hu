@@ -88,14 +88,18 @@ export const LicenseLockScreen: React.FC<LicenseLockScreenProps> = ({
   const shareMessage =
     mode === 'cloud' && email
       ? `Hola, solicito activación de Mi Negocio Móvil ($${pricing.currentPriceUsd}${
-          pricing.isPromoActive ? ' Promo' : ''
+          pricing.isPromoActive
+            ? ' Todo Incluido: App + TORRE IA'
+            : ` App · +$${pricing.smartAdminRegularPriceUsd} TORRE IA opcional`
         }).\nNegocio: ${
           businessName || 'Mi Negocio Móvil'
         }\nCorreo: ${email}\nCódigo de cliente: ${deviceCode}${
           paymentNote.trim() ? `\nRef/Nota: ${paymentNote.trim()}` : ''
         }`
       : `Hola, solicito llave de activación para Mi Negocio Móvil ($${pricing.currentPriceUsd}${
-          pricing.isPromoActive ? ' Promo' : ''
+          pricing.isPromoActive
+            ? ' Todo Incluido: App + TORRE IA'
+            : ` App · +$${pricing.smartAdminRegularPriceUsd} TORRE IA opcional`
         }).\nNegocio: ${
           businessName || 'Mi Negocio Móvil'
         }\nCódigo de cliente: ${deviceCode}${
@@ -204,7 +208,9 @@ export const LicenseLockScreen: React.FC<LicenseLockScreenProps> = ({
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-bold text-[var(--text-primary)]">
               {voluntary
-                ? `Activar Licencia Completa ($${pricing.currentPriceUsd})`
+                ? pricing.isPromoActive
+                  ? `Activar Todo Incluido ($${pricing.promoPriceUsd})`
+                  : `Activar Licencia Completa ($${pricing.currentPriceUsd})`
                 : isSuspended
                 ? 'Acceso Suspendido'
                 : 'Período de Prueba Finalizado'}
@@ -213,22 +219,22 @@ export const LicenseLockScreen: React.FC<LicenseLockScreenProps> = ({
               {voluntary
                 ? `Actualmente usas la versión de prueba (${remainingDays} ${
                     remainingDays === 1 ? 'día restante' : 'días restantes'
-                  }). Adquiere la licencia completa por $${pricing.currentPriceUsd} (pago único) para acceso ilimitado.`
+                  }). Adquiere la licencia por $${pricing.currentPriceUsd} USD (pago único${
+                    pricing.isPromoActive ? ' con TORRE IA incluido' : ''
+                  }) para acceso ilimitado.`
                 : isSuspended
                 ? `Tu acceso ha sido suspendido por el administrador. Confirma tu pago de $${pricing.currentPriceUsd} para reactivar la versión completa.`
-                : `Tus 7 días de prueba gratuita han concluido. Adquiere la licencia completa por $${pricing.currentPriceUsd} (pago único) para seguir registrando ventas e inventarios.`}
+                : `Tus 7 días de prueba gratuita han concluido. Adquiere la licencia por $${pricing.currentPriceUsd} USD (pago único${
+                    pricing.isPromoActive ? ' con TORRE IA incluido' : ''
+                  }) para seguir registrando ventas e inventarios.`}
             </p>
             {pricing.isPromoActive ? (
-              <div className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900">
-                Oferta de lanzamiento: primeras {pricing.promoLimit} cuentas activadas en{' '}
-                <strong className="font-mono-num">${pricing.promoPriceUsd}</strong> (precio regular{' '}
-                <span className="line-through font-mono-num">${pricing.regularPriceUsd}</span> · quedan{' '}
-                <strong className="font-mono-num">{pricing.promoRemaining}</strong>{' '}
-                {pricing.promoRemaining === 1 ? 'cupo' : 'cupos'}).
+              <div className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 leading-relaxed">
+                🎉 Oferta primeras {pricing.promoLimit} cuentas: <strong className="font-mono-num">${pricing.promoPriceUsd} USD TODO INCLUIDO</strong> (App Completa + Asistente TORRE IA gratis · quedan <strong className="font-mono-num">{pricing.promoRemaining}</strong> {pricing.promoRemaining === 1 ? 'cupo' : 'cupos'}). Luego de la cuenta #{pricing.promoLimit}: App <strong className="font-mono-num">${pricing.regularPriceUsd}</strong> + TORRE IA <strong className="font-mono-num">+${pricing.smartAdminRegularPriceUsd}</strong> (<span className="line-through font-mono-num">${pricing.regularPriceUsd + pricing.smartAdminRegularPriceUsd}</span>).
               </div>
             ) : (
               <p className="text-[11px] text-[var(--text-muted)] mt-1.5">
-                Licencia regular: <strong className="font-mono-num">${pricing.regularPriceUsd} USD</strong> (pago único).
+                Licencia App: <strong className="font-mono-num">${pricing.regularPriceUsd} USD</strong> (pago único) · Asistente TORRE IA opcional: <strong className="font-mono-num">+${pricing.smartAdminRegularPriceUsd} USD</strong> (${pricing.bundleTotalUsd} ambos).
               </p>
             )}
             <p className="text-[11px] text-[var(--text-muted)] mt-1">

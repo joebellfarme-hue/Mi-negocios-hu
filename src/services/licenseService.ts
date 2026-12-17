@@ -12,46 +12,36 @@ import {
 } from '../types';
 import { makeDocId, nowStr, truncate } from '../utils/format';
 
+import {
+  APP_PRICE_USD,
+  APP_PROMO_MAX_ACCOUNTS,
+  APP_PROMO_PRICE_USD,
+  APP_REGULAR_PRICE_USD,
+  getEffectiveLicensePricing,
+  type LicensePricingInfo,
+  MAINTENANCE_PRICE_USD,
+  SMART_ADMIN_PRICE_USD,
+} from '../utils/pricingLogic';
+
+export {
+  APP_PRICE_USD,
+  APP_PROMO_MAX_ACCOUNTS,
+  APP_PROMO_PRICE_USD,
+  APP_REGULAR_PRICE_USD,
+  getEffectiveLicensePricing,
+  type LicensePricingInfo,
+  MAINTENANCE_PRICE_USD,
+  SMART_ADMIN_PRICE_USD,
+};
+
 export const CREATOR_EMAIL = 'joebellfarme@gmail.com';
 export const PUBLIC_APP_URL =
   'https://ais-pre-shuvq2woztyelstjlbxz27-940731263085.us-east1.run.app';
-export const APP_REGULAR_PRICE_USD = 20;
-export const APP_PROMO_PRICE_USD = 20;
-export const APP_PROMO_MAX_ACCOUNTS = 10;
-export const APP_PRICE_USD = APP_REGULAR_PRICE_USD;
-export const MAINTENANCE_PRICE_USD = 1;
 // BLOCK: DEV_SMART_ADMIN_ROLLOUT
-export const SMART_ADMIN_PRICE_USD = 5;
 export const SMART_ADMIN_REQUEST_TAG = 'SOLICITUD_IA_ADMIN_5USD';
 export const SMART_ADMIN_DEV_PREVIEW_KEY = 'mi_negocio_dev_smart_admin_preview_v1';
 export const TRIAL_DAYS = 7;
 const TRIAL_MS = TRIAL_DAYS * 86400 * 1000;
-
-export interface LicensePricingInfo {
-  regularPriceUsd: number;
-  promoPriceUsd: number;
-  promoLimit: number;
-  activatedCount: number;
-  promoRemaining: number;
-  currentPriceUsd: number;
-  isPromoActive: boolean;
-}
-
-export function getEffectiveLicensePricing(activatedCount?: number): LicensePricingInfo {
-  const safeCount = Math.max(0, Math.floor(Number(activatedCount) || 0));
-  const isPromoActive =
-    APP_PROMO_PRICE_USD < APP_REGULAR_PRICE_USD && safeCount < APP_PROMO_MAX_ACCOUNTS;
-  const promoRemaining = isPromoActive ? Math.max(0, APP_PROMO_MAX_ACCOUNTS - safeCount) : 0;
-  return {
-    regularPriceUsd: APP_REGULAR_PRICE_USD,
-    promoPriceUsd: APP_PROMO_PRICE_USD,
-    promoLimit: APP_PROMO_MAX_ACCOUNTS,
-    activatedCount: safeCount,
-    promoRemaining,
-    currentPriceUsd: isPromoActive ? APP_PROMO_PRICE_USD : APP_REGULAR_PRICE_USD,
-    isPromoActive,
-  };
-}
 
 const DEVICE_CODE_KEY = 'mi_negocio_device_code';
 const LOCAL_LIC_KEY = 'mi_negocio_local_lic_v1';
@@ -114,8 +104,8 @@ export function hasAnyPaymentMethod(settings: CreatorPaymentSettings): boolean {
 export function formatPaymentMethodsSummary(settings: CreatorPaymentSettings): string {
   const pricing = getEffectiveLicensePricing(settings.activatedCount);
   const priceLine = pricing.isPromoActive
-    ? `Promo primeras ${pricing.promoLimit} cuentas: $${pricing.promoPriceUsd} (quedan ${pricing.promoRemaining} cupos; luego $${pricing.regularPriceUsd})`
-    : `Licencia completa: $${pricing.regularPriceUsd} pago único`;
+    ? `Oferta primeras ${pricing.promoLimit} cuentas: $${pricing.promoPriceUsd} USD TODO INCLUIDO (App + TORRE IA gratis · quedan ${pricing.promoRemaining} cupos; luego App $${pricing.regularPriceUsd} + TORRE IA $${pricing.smartAdminRegularPriceUsd})`
+    : `Licencia App: $${pricing.regularPriceUsd} USD pago único · Asistente TORRE IA: +$${pricing.smartAdminRegularPriceUsd} USD ($${pricing.bundleTotalUsd} todo incluido)`;
   const lines: string[] = [
     `💳 *Datos para pagar Mi Negocio Móvil* (${priceLine} · Mant. opcional $${MAINTENANCE_PRICE_USD}/mes):`,
   ];

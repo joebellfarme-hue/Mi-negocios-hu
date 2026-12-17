@@ -76,6 +76,7 @@ import {
 } from '../types';
 import { buildWhatsappLink } from '../utils/attachments';
 import { formatUsd, nowStr } from '../utils/format';
+import { isAddonOrMaintenanceSale } from '../utils/pricingLogic';
 import {
   AttachmentInput,
   MessageAttachmentViewer,
@@ -109,26 +110,6 @@ const MSG_CATEGORY_LABELS: Record<DeveloperMessageCategory, string> = {
   queja: 'Queja / Error',
   aviso: 'Aviso / Comunicado',
 };
-
-// BLOCK: DEV_SMART_ADMIN_ROLLOUT & // BLOCK: TOWER_AI_BRANDING
-function isAddonOrMaintenanceSale(
-  s: Pick<SoldAccountRecord, 'amountUsd' | 'paymentMethod' | 'activationKey'>
-): boolean {
-  const pm = (s.paymentMethod || '').toLowerCase();
-  const ak = (s.activationKey || '').toLowerCase();
-  return (
-    pm.includes('mantenimiento') ||
-    pm.includes('ia admin') ||
-    pm.includes('torre ia') ||
-    pm.includes('tower ai') ||
-    pm.includes('asistente ia') ||
-    ak.startsWith('ia5-') ||
-    ak.includes('ia admin') ||
-    ak.includes('torre ia') ||
-    ak.includes('tower ai') ||
-    (Number(s.amountUsd) > 0 && Number(s.amountUsd) <= SMART_ADMIN_PRICE_USD)
-  );
-}
 
 export const CreatorPanelTab: React.FC<CreatorPanelTabProps> = (props) => {
   if (!isCreatorEmail(props.creatorEmail)) {
@@ -175,6 +156,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   const [deviceCodeInput, setDeviceCodeInput] = useState('');
   const [offlinePlan, setOfflinePlan] = useState<'full' | 'trial7' | 'smart_admin'>('full');
   const [generatedKey, setGeneratedKey] = useState('');
+  const [companionKey, setCompanionKey] = useState('');
   const [showOfflineGuide, setShowOfflineGuide] = useState(true);
 
   // Password recovery code generator state
@@ -442,9 +424,11 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     try {
       const note = notesDraft[lic.id] !== undefined ? notesDraft[lic.id] : lic.notes;
       const wasActive = lic.status === 'active';
+      const includeSmartAdminPromo = nextStatus === 'active' && pricing.isPromoActive;
       await creatorUpdateLicense(lic.id, {
         status: nextStatus,
         trialEndsAtMs: nextTrialEndsAtMs,
+        ...(includeSmartAdminPromo ? { smartAdminEnabled: true } : {}),
         notes: note,
       });
 
@@ -458,24 +442,34 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
           contact: lic.email,
           accessMode: 'cloud',
           deviceCode: lic.deviceCode,
-          activationKey: 'Activación Remota (Nube)',
+          activationKey: pricing.isPromoActive
+            ? `Nube + TORRE IA (Promo $${appliedPrice})`
+            : 'Activación Remota (Nube)',
           amountUsd: appliedPrice,
-          paymentMethod: `Confirmado ($${appliedPrice})`,
+          paymentMethod: pricing.isPromoActive
+            ? `Promo $${appliedPrice} (Todo Incluido)`
+            : `Confirmado ($${appliedPrice})`,
           notes:
             note ||
             (pricing.isPromoActive
-              ? `Liberada desde Control Remoto (Promo primeros ${APP_PROMO_MAX_ACCOUNTS})`
-              : 'Liberada desde Control Remoto'),
+              ? `Liberada desde Control Remoto (Promo primeras ${APP_PROMO_MAX_ACCOUNTS} cuentas · Todo Incluido)`
+              : `Liberada desde Control Remoto (App $${APP_REGULAR_PRICE_USD}; TORRE IA aparte +$${SMART_ADMIN_PRICE_USD})`),
         });
         if (!wasActive) {
           await syncActivatedCount(effectiveActivatedCount + 1);
         }
-        onToast('success', `${successMsg} y registrada en Cuentas Vendidas ($${appliedPrice})`);
+        onToast(
+          'success',
+          `${successMsg}${pricing.isPromoActive ? ' + TORRE IA incluida' : ''} y registrada en Cuentas Vendidas ($${appliedPrice})`
+        );
       } else {
         if (nextStatus === 'active' && !wasActive) {
           await syncActivatedCount(effectiveActivatedCount + 1);
         }
-        onToast('success', successMsg);
+        onToast(
+          'success',
+          includeSmartAdminPromo ? `${successMsg} + TORRE IA incluida` : successMsg
+        );
       }
     } catch {
       onToast('error', 'No se pudo actualizar la licencia. Revisa tu conexión.');
@@ -580,26 +574,34 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   };
 
   const handlePrefillSaleFromOfflineKey = () => {
+    const cleanDc = deviceCodeInput.trim().toUpperCase();
     setEditingSaleId(null);
     setSaleLicenseId('');
     setSaleClientName('');
     setSaleBusinessName('');
     setSaleContact('');
     setSaleMode('offline');
-    setSaleDeviceCode(deviceCodeInput.trim().toUpperCase());
-    setSaleActivationKey(generatedKey.trim());
+    setSaleDeviceCode(cleanDc);
     if (offlinePlan === 'smart_admin') {
+      setSaleActivationKey(generatedKey.trim());
       setSaleAmountStr(String(SMART_ADMIN_PRICE_USD));
       setSalePaymentMethod(`TORRE IA ($${SMART_ADMIN_PRICE_USD})`);
       setSaleNotes(`Complemento TORRE IA · Administradora Inteligente ($${SMART_ADMIN_PRICE_USD})`);
+    } else if (offlinePlan === 'full' && pricing.isPromoActive) {
+      const ia5 =
+        companionKey.trim() ||
+        (cleanDc ? generateOfflineActivationKey(cleanDc, 'smart_admin') : '');
+      setSaleActivationKey(ia5 ? `${generatedKey.trim()} + ${ia5}` : generatedKey.trim());
+      setSaleAmountStr(String(APP_PROMO_PRICE_USD));
+      setSalePaymentMethod(`Promo $${APP_PROMO_PRICE_USD} (Todo Incluido)`);
+      setSaleNotes(
+        `Licencia sin correo + TORRE IA incluida (Promo primeras ${APP_PROMO_MAX_ACCOUNTS} cuentas · $${APP_PROMO_PRICE_USD})`
+      );
     } else {
+      setSaleActivationKey(generatedKey.trim());
       setSaleAmountStr(String(pricing.currentPriceUsd));
       setSalePaymentMethod('Pago Móvil');
-      setSaleNotes(
-        pricing.isPromoActive
-          ? `Licencia completa sin correo (Promo $${APP_PROMO_PRICE_USD})`
-          : `Licencia completa sin correo ($${APP_REGULAR_PRICE_USD})`
-      );
+      setSaleNotes(`Licencia completa sin correo ($${APP_REGULAR_PRICE_USD}; TORRE IA +$${SMART_ADMIN_PRICE_USD} aparte)`);
     }
     onChangeSubView('sold');
   };
@@ -761,7 +763,14 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
     }
     const key = generateOfflineActivationKey(deviceCodeInput, offlinePlan);
     setGeneratedKey(key);
-    onToast('success', 'Llave generada');
+    if (offlinePlan === 'full' && pricing.isPromoActive) {
+      const ia5 = generateOfflineActivationKey(deviceCodeInput, 'smart_admin');
+      setCompanionKey(ia5);
+      onToast('success', 'Llave FULL + llave IA5 (Promo Todo Incluido) generadas');
+    } else {
+      setCompanionKey('');
+      onToast('success', 'Llave generada');
+    }
   };
 
   const handleCopyKey = async () => {
@@ -771,6 +780,17 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
       onToast('success', 'Llave copiada al portapapeles');
     } catch {
       onToast('info', generatedKey);
+    }
+  };
+
+  const handleCopyBothKeys = async () => {
+    if (!generatedKey || !companionKey) return;
+    const text = `¡Activación Todo Incluido (Promo $${APP_PROMO_PRICE_USD})!\n1. Licencia App Completa: ${generatedKey}\n2. Asistente TORRE IA (Gratis en promo): ${companionKey}\n\nIngresa ambas llaves en tu pantalla de activación o en la tarjeta de TORRE IA.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast('success', 'Ambas llaves (FULL + IA5) copiadas al portapapeles');
+    } catch {
+      onToast('info', `${generatedKey} + ${companionKey}`);
     }
   };
 
@@ -820,11 +840,17 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
   const cleanShareUrl = shareUrl.trim() || getPublicAppBaseUrl();
 
   const buildInviteText = () =>
-    `Hola, aquí tienes el enlace para instalar *Mi Negocio Móvil* (Caja, Inventarios y Fiados) con *7 días de prueba gratis*:\n\n${cleanShareUrl}\n\n📲 *Cómo instalarla en tu teléfono:*\n1. Abre el enlace en Google Chrome (Android) o Safari (iPhone).\n2. Toca *"Instalar App"* arriba (o en el menú ⋮ → *Instalar aplicación* / *Agregar a pantalla de inicio*).\n3. Crea tu usuario Administrador (con correo o sin correo).\n\nLuego de la prueba, la licencia completa tiene un pago único de $${APP_REGULAR_PRICE_USD} USD${
+    `Hola, aquí tienes el enlace para instalar *Mi Negocio Móvil* (Caja, Inventarios y Fiados) con *7 días de prueba gratis*:\n\n${cleanShareUrl}\n\n📲 *Cómo instalarla en tu teléfono:*\n1. Abre el enlace en Google Chrome (Android) o Safari (iPhone).\n2. Toca *"Instalar App"* arriba (o en el menú ⋮ → *Instalar aplicación* / *Agregar a pantalla de inicio*).\n3. Crea tu usuario Administrador (con correo o sin correo).\n\n${
       pricing.isPromoActive
-        ? ` (🎉 *Promoción de lanzamiento a $${APP_PROMO_PRICE_USD} USD* para las primeras ${APP_PROMO_MAX_ACCOUNTS} cuentas — quedan ${pricing.promoRemaining} cupos)`
-        : ''
-    } y plan opcional de mantenimiento/mejoras de $${MAINTENANCE_PRICE_USD}/mes.`;
+        ? `🎉 *Oferta de lanzamiento (primeras ${APP_PROMO_MAX_ACCOUNTS} cuentas): $${APP_PROMO_PRICE_USD} USD TODO INCLUIDO* (App Completa + Asistente *TORRE IA* gratis — quedan ${pricing.promoRemaining} ${
+            pricing.promoRemaining === 1 ? 'cupo' : 'cupos'
+          }).\n📌 Desde la cuenta #${APP_PROMO_MAX_ACCOUNTS + 1}: Licencia App $${APP_REGULAR_PRICE_USD} USD + TORRE IA $${SMART_ADMIN_PRICE_USD} USD ($${
+            APP_REGULAR_PRICE_USD + SMART_ADMIN_PRICE_USD
+          } USD juntos).`
+        : `💳 Luego de la prueba: Licencia Completa pago único *$${APP_REGULAR_PRICE_USD} USD* + Asistente *TORRE IA* por solo *+$${SMART_ADMIN_PRICE_USD} USD* adicionales ($${
+            APP_REGULAR_PRICE_USD + SMART_ADMIN_PRICE_USD
+          } USD todo incluido).`
+    } Plan opcional de mantenimiento/mejoras: $${MAINTENANCE_PRICE_USD}/mes.`;
 
   const handleCopyShareUrl = async () => {
     try {
@@ -1048,12 +1074,21 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
       return;
     }
     const key = generateOfflineActivationKey(msg.deviceCode, plan);
+    if (plan === 'full' && pricing.isPromoActive) {
+      const ia5Key = generateOfflineActivationKey(msg.deviceCode, 'smart_admin');
+      setReplyDraft((prev) => ({
+        ...prev,
+        [msg.id]: `¡Pago confirmado (Promo Todo Incluido $${APP_PROMO_PRICE_USD})! Tus llaves permanentes son:\n• App Completa: ${key}\n• TORRE IA (Incluida en promo): ${ia5Key}`,
+      }));
+      onToast('success', `Llaves ${key} + ${ia5Key} listas en la respuesta`);
+      return;
+    }
     setReplyDraft((prev) => ({
       ...prev,
       [msg.id]:
         plan === 'smart_admin'
           ? `¡Pago confirmado! Tu llave IA5 para activar TORRE IA (Tu Administradora Inteligente) es: ${key}`
-          : `¡Pago confirmado! Tu llave de activación permanente es: ${key}`,
+          : `¡Pago confirmado! Tu llave de activación permanente (App $${APP_REGULAR_PRICE_USD}) es: ${key}`,
     }));
     onToast('success', `Llave ${key} lista en la respuesta`);
   };
@@ -1081,8 +1116,8 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
               {pricing.isPromoActive
-                ? `Promoción Primeras ${APP_PROMO_MAX_ACCOUNTS} Cuentas Activa: $${APP_PROMO_PRICE_USD} USD`
-                : `Licencia Completa Activa: $${APP_REGULAR_PRICE_USD} USD`}
+                ? `Promoción Primeras ${APP_PROMO_MAX_ACCOUNTS} Cuentas Activa: $${APP_PROMO_PRICE_USD} Todo Incluido`
+                : `Tarifa Regular Activa (Cuenta #${APP_PROMO_MAX_ACCOUNTS + 1}+): $${APP_REGULAR_PRICE_USD} App + $${SMART_ADMIN_PRICE_USD} TORRE IA`}
             </span>
             {pricing.isPromoActive ? (
               <span className="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-num bg-emerald-600 text-white">
@@ -1098,17 +1133,23 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
             {pricing.isPromoActive
               ? `Quedan ${pricing.promoRemaining} ${
                   pricing.promoRemaining === 1 ? 'cupo promocional' : 'cupos promocionales'
-                } de $${APP_PROMO_PRICE_USD} USD. Al completar ${APP_PROMO_MAX_ACCOUNTS} cuentas activas, el precio visible cambiará automáticamente a $${APP_REGULAR_PRICE_USD} USD.`
-              : `Todas las pantallas de venta muestran el precio vigente de $${APP_REGULAR_PRICE_USD} USD (pago único) + $${MAINTENANCE_PRICE_USD}/mes mantenimiento opcional.`}
+                } de $${APP_PROMO_PRICE_USD} USD (App Completa + Asistente TORRE IA incluidos gratis). Desde la cuenta #${
+                  APP_PROMO_MAX_ACCOUNTS + 1
+                }, el precio cambiará automáticamente a $${APP_REGULAR_PRICE_USD} USD App + $${SMART_ADMIN_PRICE_USD} USD TORRE IA ($${
+                  APP_REGULAR_PRICE_USD + SMART_ADMIN_PRICE_USD
+                } USD juntos).`
+              : `Todas las pantallas muestran el precio vigente: $${APP_REGULAR_PRICE_USD} USD Licencia App + $${SMART_ADMIN_PRICE_USD} USD Asistente TORRE IA ($${pricing.bundleTotalUsd} USD todo incluido) y $${MAINTENANCE_PRICE_USD}/mes mantenimiento opcional.`}
           </p>
         </div>
 
         <div className="text-right font-mono-num shrink-0">
           <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
-            Precio actual
+            {pricing.isPromoActive ? 'Oferta actual' : 'Tarifa vigente'}
           </span>
-          <span className="text-xl font-extrabold text-emerald-600">
-            ${pricing.currentPriceUsd} USD
+          <span className="text-lg sm:text-xl font-extrabold text-emerald-600">
+            {pricing.isPromoActive
+              ? `$${APP_PROMO_PRICE_USD} Todo Incluido`
+              : `$${APP_REGULAR_PRICE_USD} + $${SMART_ADMIN_PRICE_USD} IA`}
           </span>
         </div>
       </div>
@@ -1321,7 +1362,10 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                       Despliegue Controlado: TORRE IA
                     </h2>
                     <span className="text-xs font-mono-num text-[var(--text-secondary)]">
-                      {smartAdminEnabledCount} activos · Add-on ${SMART_ADMIN_PRICE_USD} USD
+                      {smartAdminEnabledCount} activos ·{' '}
+                      {pricing.isPromoActive
+                        ? `Incluida en Promo $${APP_PROMO_PRICE_USD} (10 cupos) · Luego +$${SMART_ADMIN_PRICE_USD} USD`
+                        : `Add-on +$${SMART_ADMIN_PRICE_USD} USD`}
                     </span>
                     {pendingSmartAdminRequests.length > 0 && (
                       <span className="text-xs font-bold text-amber-700 dark:text-amber-300 font-mono-num">
@@ -1331,7 +1375,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                    Para usuarios estándar TORRE IA permanece oculta con propuesta de ${SMART_ADMIN_PRICE_USD} USD hasta que la habilites aquí o mediante llave IA5.
+                    Primeras {APP_PROMO_MAX_ACCOUNTS} cuentas: TORRE IA se incluye GRATIS dentro de la promo de ${APP_PROMO_PRICE_USD} USD Todo Incluido. Desde la cuenta #{APP_PROMO_MAX_ACCOUNTS + 1}: la app cuesta ${APP_REGULAR_PRICE_USD} USD y TORRE IA cuesta +${SMART_ADMIN_PRICE_USD} USD adicionales (o mediante llave IA5).
                   </p>
                 </div>
               </div>
@@ -1363,7 +1407,13 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
               <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>Solicitudes pendientes de TORRE IA (${SMART_ADMIN_PRICE_USD} USD)</span>
+                  <span>
+                    Solicitudes pendientes de TORRE IA (
+                    {pricing.isPromoActive
+                      ? `Incluida en Promo $${APP_PROMO_PRICE_USD} / +$${SMART_ADMIN_PRICE_USD} regulares`
+                      : `+$${SMART_ADMIN_PRICE_USD} USD`}
+                    )
+                  </span>
                 </div>
                 <div className="space-y-2">
                   {pendingSmartAdminRequests.map((reqMsg) => {
@@ -1373,6 +1423,12 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                         (reqMsg.deviceCode && l.deviceCode && l.deviceCode === reqMsg.deviceCode)
                     );
                     const busyToggle = matched ? smartAdminTogglingId === matched.id : false;
+                    const freePromoInclusion = Boolean(
+                      matched &&
+                        pricing.isPromoActive &&
+                        matched.status === 'active' &&
+                        !matched.smartAdminEnabled
+                    );
                     return (
                       <div
                         key={reqMsg.id}
@@ -1396,10 +1452,16 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                             <button
                               type="button"
                               disabled={busyToggle}
-                              onClick={() => handleToggleSmartAdmin(matched, true, true, reqMsg)}
+                              onClick={() =>
+                                handleToggleSmartAdmin(matched, true, !freePromoInclusion, reqMsg)
+                              }
                               className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
                             >
-                              {busyToggle ? 'Activando…' : `Aprobar y Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
+                              {busyToggle
+                                ? 'Activando…'
+                                : freePromoInclusion
+                                ? 'Incluir TORRE IA ($0 Promo)'
+                                : `Aprobar y Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                             </button>
                           ) : reqMsg.deviceCode ? (
                             <button
@@ -1410,6 +1472,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                 setGeneratedKey(
                                   generateOfflineActivationKey(reqMsg.deviceCode, 'smart_admin')
                                 );
+                                setCompanionKey('');
                                 handleGenerateKeyIntoReply(reqMsg, 'smart_admin');
                                 onChangeSubView('messages');
                               }}
@@ -1483,6 +1546,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 {smartAdminRolloutUsers.map((lic) => {
                   const enabled = Boolean(lic.smartAdminEnabled);
                   const busyToggle = smartAdminTogglingId === lic.id;
+                  const freePromoInclusion = pricing.isPromoActive && lic.status === 'active' && !enabled;
                   return (
                     <div
                       key={`rollout_${lic.id}`}
@@ -1499,14 +1563,20 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                       <button
                         type="button"
                         disabled={busyToggle}
-                        onClick={() => handleToggleSmartAdmin(lic, !enabled, !enabled)}
+                        onClick={() => handleToggleSmartAdmin(lic, !enabled, !enabled && !freePromoInclusion)}
                         className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-colors disabled:opacity-50 ${
                           enabled
                             ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-red-500/15 hover:text-red-700 hover:border-red-500/30'
                             : 'btn-primary-gradient'
                         }`}
                       >
-                        {busyToggle ? '…' : enabled ? 'TORRE IA Activa · Revocar' : `Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
+                        {busyToggle
+                          ? '…'
+                          : enabled
+                          ? 'TORRE IA Activa · Revocar'
+                          : freePromoInclusion
+                          ? 'Incluir TORRE IA ($0 Promo)'
+                          : `Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                       </button>
                     </div>
                   );
@@ -1670,7 +1740,9 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                             }
                             className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                           >
-                            Liberar Completa (${pricing.currentPriceUsd})
+                            {pricing.isPromoActive
+                              ? `Liberar Todo Incluido ($${APP_PROMO_PRICE_USD})`
+                              : `Liberar App ($${APP_REGULAR_PRICE_USD})`}
                           </button>
 
                           <button
@@ -1748,13 +1820,17 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                           <button
                             type="button"
                             disabled={smartAdminTogglingId === lic.id}
-                            onClick={() =>
-                              handleToggleSmartAdmin(
+                            onClick={() => {
+                              const freePromoInclusion =
+                                pricing.isPromoActive &&
+                                lic.status === 'active' &&
+                                !lic.smartAdminEnabled;
+                              return handleToggleSmartAdmin(
                                 lic,
                                 !lic.smartAdminEnabled,
-                                !lic.smartAdminEnabled
-                              )
-                            }
+                                !lic.smartAdminEnabled && !freePromoInclusion
+                              );
+                            }}
                             className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1 disabled:opacity-50 ${
                               lic.smartAdminEnabled
                                 ? 'border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-red-50 hover:border-red-300 hover:text-red-700'
@@ -1767,6 +1843,8 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                 ? 'Guardando…'
                                 : lic.smartAdminEnabled
                                 ? 'Revocar TORRE IA'
+                                : pricing.isPromoActive && lic.status === 'active'
+                                ? 'Incluir TORRE IA ($0 Promo)'
                                 : `Activar TORRE IA ($${SMART_ADMIN_PRICE_USD})`}
                             </span>
                           </button>
@@ -1815,16 +1893,20 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   </label>
                   <select
                     value={offlinePlan}
-                    onChange={(e) =>
-                      setOfflinePlan(e.target.value as 'full' | 'trial7' | 'smart_admin')
-                    }
+                    onChange={(e) => {
+                      setOfflinePlan(e.target.value as 'full' | 'trial7' | 'smart_admin');
+                      setGeneratedKey('');
+                      setCompanionKey('');
+                    }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-xl border theme-input text-sm"
                   >
                     <option value="full">
-                      Licencia Completa (${pricing.currentPriceUsd} - Permanente)
+                      {pricing.isPromoActive
+                        ? `Todo Incluido Promo ($${APP_PROMO_PRICE_USD} · FULL + TORRE IA)`
+                        : `Licencia App Completa ($${APP_REGULAR_PRICE_USD} - Permanente)`}
                     </option>
                     <option value="smart_admin">
-                      TORRE IA · Administradora IA (${SMART_ADMIN_PRICE_USD} - Add-on)
+                      TORRE IA · Administradora IA (+${SMART_ADMIN_PRICE_USD} - Llave IA5)
                     </option>
                     <option value="trial7">Extender Prueba (+7 días)</option>
                   </select>
@@ -1834,26 +1916,51 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                   type="submit"
                   className="w-full min-h-[44px] rounded-xl theme-btn-primary text-sm font-semibold transition-colors"
                 >
-                  Generar Llave de Activación
+                  {offlinePlan === 'full' && pricing.isPromoActive
+                    ? 'Generar Llaves (FULL + IA5 Promo)'
+                    : 'Generar Llave de Activación'}
                 </button>
 
                 {generatedKey && (
                   <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2">
                     <p className="text-[11px] font-medium text-emerald-800">
-                      Envía esta llave al cliente (por WhatsApp o mensaje):
+                      {companionKey
+                        ? `Promo Todo Incluido ($${APP_PROMO_PRICE_USD}): envía ambas llaves al cliente:`
+                        : 'Envía esta llave al cliente (por WhatsApp o mensaje):'}
                     </p>
                     <p className="text-sm font-bold font-mono-num text-emerald-950 break-all">
                       {generatedKey}
                     </p>
+                    {companionKey && (
+                      <div className="rounded-lg border border-indigo-200 bg-indigo-50/90 p-2 space-y-0.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-800">
+                          TORRE IA Incluida GRATIS (Promo primeras {APP_PROMO_MAX_ACCOUNTS})
+                        </p>
+                        <p className="text-xs font-bold font-mono-num text-indigo-950 break-all">
+                          {companionKey}
+                        </p>
+                      </div>
+                    )}
                     <div className="flex flex-col gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCopyKey}
-                        className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Copiar Llave
-                      </button>
+                      {companionKey ? (
+                        <button
+                          type="button"
+                          onClick={handleCopyBothKeys}
+                          className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copiar Ambas (FULL + IA5)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleCopyKey}
+                          className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copiar Llave
+                        </button>
+                      )}
                       {(offlinePlan === 'full' || offlinePlan === 'smart_admin') && (
                         <button
                           type="button"
@@ -1861,11 +1968,11 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                           className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400 bg-white text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors"
                         >
                           <PlusCircle className="w-3.5 h-3.5" />
-                          Registrar en Cuentas Vendidas ($
                           {offlinePlan === 'smart_admin'
-                            ? SMART_ADMIN_PRICE_USD
-                            : pricing.currentPriceUsd}
-                          )
+                            ? `Registrar en Cuentas Vendidas ($${SMART_ADMIN_PRICE_USD})`
+                            : pricing.isPromoActive
+                            ? `Registrar Todo Incluido ($${APP_PROMO_PRICE_USD})`
+                            : `Registrar en Cuentas Vendidas ($${APP_REGULAR_PRICE_USD})`}
                         </button>
                       )}
                     </div>
@@ -1977,19 +2084,33 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     <li className="bg-white/90 border border-blue-100 rounded-xl p-2.5">
                       <strong className="text-slate-900">3. Tú generas la llave aquí arriba:</strong>
                       <br />
-                      Escribes ese código en <strong>Código de instalación del cliente</strong>, eliges{' '}
-                      <strong>Licencia Completa (${pricing.currentPriceUsd} - Permanente)</strong> y presionas{' '}
-                      <strong>Generar Llave de Activación</strong> (te dará algo como{' '}
-                      <span className="font-mono-num font-semibold">FULL-XXXX-XXXX</span>).
+                      {pricing.isPromoActive ? (
+                        <>
+                          Escribes ese código en <strong>Código de instalación del cliente</strong>, eliges{' '}
+                          <strong>Todo Incluido Promo (${APP_PROMO_PRICE_USD} · FULL + TORRE IA)</strong> y presionas{' '}
+                          <strong>Generar Llaves</strong>: obtendrás{' '}
+                          <span className="font-mono-num font-semibold">FULL-XXXX-XXXX</span> y su{' '}
+                          <span className="font-mono-num font-semibold">IA5-XXXX-XXXX</span> gratis para TORRE IA.
+                        </>
+                      ) : (
+                        <>
+                          Escribes ese código en <strong>Código de instalación del cliente</strong>, eliges{' '}
+                          <strong>Licencia App Completa (${APP_REGULAR_PRICE_USD})</strong> (y aparte{' '}
+                          <strong>Llave IA5 +${SMART_ADMIN_PRICE_USD}</strong> si también compró TORRE IA) y presionas{' '}
+                          <strong>Generar Llave</strong>.
+                        </>
+                      )}
                     </li>
 
                     <li className="bg-white/90 border border-blue-100 rounded-xl p-2.5">
-                      <strong className="text-slate-900">4. El cliente pega la llave y listo:</strong>
+                      <strong className="text-slate-900">4. El cliente pega su(s) llave(s) y listo:</strong>
                       <br />
-                      Le envías esa llave; el cliente la pega en{' '}
-                      <span className="font-semibold">«Ingresa tu Llave de Activación»</span> y toca{' '}
-                      <strong>Activar Licencia</strong>. También puedes pulsar{' '}
-                      <strong>Registrar en Cuentas Vendidas</strong> para llevar el control de tus ingresos y mantenimientos mensuales (${MAINTENANCE_PRICE_USD}/mes).
+                      Le envías la(s) llave(s); el cliente pega la{' '}
+                      <span className="font-mono-num font-semibold">FULL</span> en{' '}
+                      <span className="font-semibold">«Ingresa tu Llave de Activación»</span> y la{' '}
+                      <span className="font-mono-num font-semibold">IA5</span> en la tarjeta de{' '}
+                      <strong>TORRE IA</strong>. También puedes pulsar{' '}
+                      <strong>Registrar en Cuentas Vendidas</strong> para llevar el control de tus ingresos y mantenimientos (${MAINTENANCE_PRICE_USD}/mes).
                     </li>
                   </ol>
                 )}
@@ -2164,6 +2285,9 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                     <option value="Zelle">Zelle</option>
                     <option value="Binance / USDT">Binance / USDT</option>
                     <option value="Transferencia">Transferencia</option>
+                    <option value={`Promo $${APP_PROMO_PRICE_USD} (Todo Incluido)`}>
+                      Promo ${APP_PROMO_PRICE_USD} (Todo Incluido)
+                    </option>
                     <option value="Mantenimiento ($1/mes)">Mantenimiento ($1/mes)</option>
                     <option value={`TORRE IA ($${SMART_ADMIN_PRICE_USD})`}>
                       TORRE IA (${SMART_ADMIN_PRICE_USD})
@@ -2173,30 +2297,40 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                 </div>
               </div>
 
-              <div className={`grid ${pricing.isPromoActive ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
-                {pricing.isPromoActive && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {pricing.isPromoActive ? (
                   <button
                     type="button"
                     onClick={() => {
                       setSaleAmountStr(String(APP_PROMO_PRICE_USD));
-                      if (!saleNotes) setSaleNotes(`Licencia promo (${APP_PROMO_PRICE_USD})`);
+                      setSalePaymentMethod(`Promo $${APP_PROMO_PRICE_USD} (Todo Incluido)`);
+                      setSaleNotes(`Promo Todo Incluido (App + TORRE IA · $${APP_PROMO_PRICE_USD})`);
                     }}
                     className="min-h-[32px] px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
                   >
-                    Promo (${APP_PROMO_PRICE_USD})
+                    Todo Incluido (${APP_PROMO_PRICE_USD})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSaleAmountStr(String(APP_REGULAR_PRICE_USD + SMART_ADMIN_PRICE_USD));
+                      setSaleNotes(`Licencia App ($${APP_REGULAR_PRICE_USD}) + TORRE IA ($${SMART_ADMIN_PRICE_USD})`);
+                    }}
+                    className="min-h-[32px] px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 transition-colors"
+                  >
+                    App+IA (${APP_REGULAR_PRICE_USD + SMART_ADMIN_PRICE_USD})
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => {
                     setSaleAmountStr(String(APP_REGULAR_PRICE_USD));
-                    if (!saleNotes) setSaleNotes('Licencia completa');
+                    setSaleNotes(`Licencia App base ($${APP_REGULAR_PRICE_USD})`);
                   }}
                   className="min-h-[32px] px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 transition-colors"
                 >
-                  {pricing.isPromoActive
-                    ? `Regular (${APP_REGULAR_PRICE_USD})`
-                    : `Licencia (${APP_REGULAR_PRICE_USD})`}
+                  App Base (${APP_REGULAR_PRICE_USD})
                 </button>
                 <button
                   type="button"
@@ -2989,12 +3123,16 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                     msg,
                                     'resolved',
                                     replyVal.trim() ||
-                                      `¡Pago confirmado! Tu licencia completa de Mi Negocio Móvil ya fue activada en la nube.`
+                                      (pricing.isPromoActive
+                                        ? `¡Pago confirmado! Tu licencia completa de Mi Negocio Móvil + Asistente TORRE IA (Promo Todo Incluido $${APP_PROMO_PRICE_USD}) ya fue activada en la nube.`
+                                        : `¡Pago confirmado! Tu licencia completa de Mi Negocio Móvil ($${APP_REGULAR_PRICE_USD}) ya fue activada en la nube.`)
                                   );
                                 }}
                                 className="min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 disabled:opacity-50 transition-colors"
                               >
-                                Liberar Licencia Nube (${pricing.currentPriceUsd})
+                                {pricing.isPromoActive
+                                  ? `Liberar Todo Incluido ($${APP_PROMO_PRICE_USD})`
+                                  : `Liberar Licencia Nube ($${APP_REGULAR_PRICE_USD})`}
                               </button>
                             )}
 
@@ -3024,7 +3162,7 @@ const CreatorPanelInner: React.FC<CreatorPanelTabProps> = ({
                                   className="min-h-[36px] px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors inline-flex items-center gap-1"
                                 >
                                   <KeyRound className="w-3.5 h-3.5" />
-                                  <span>Llave FULL</span>
+                                  <span>{pricing.isPromoActive ? 'Llave FULL + IA5' : 'Llave FULL'}</span>
                                 </button>
                                 <button
                                   type="button"

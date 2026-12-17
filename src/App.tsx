@@ -5096,7 +5096,8 @@ export default function App() {
               <KeyRound className="w-3.5 h-3.5" />
               <span>
                 Prueba: {remainingTrialDays} {remainingTrialDays === 1 ? 'día' : 'días'} · Activar ($
-                {licensePricing.currentPriceUsd})
+                {licensePricing.currentPriceUsd}
+                {licensePricing.isPromoActive ? ' Todo Incluido' : ''})
               </span>
             </button>
           )}
@@ -5203,6 +5204,8 @@ export default function App() {
               isAdmin={currentStaff.role === 'admin'}
               collapsed={smartAdminHabits.assistantCollapsed}
               hasPendingRequest={hasPendingSmartAdminRequest}
+              pricing={licensePricing}
+              licenseStatus={effectiveLicense?.status}
               onToggleCollapsed={handleToggleSmartAdminCollapsed}
               onRequestViaMessages={() => {
                 const devCode = effectiveLicense?.deviceCode || getOrCreateDeviceCode();
@@ -5214,7 +5217,9 @@ export default function App() {
                   nonce: Date.now(),
                   category: 'activacion',
                   showPayments: true,
-                  message: `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TORRE IA (Tu Administradora Inteligente) por $${SMART_ADMIN_PRICE_USD} USD.\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `,
+                  message: licensePricing.isPromoActive
+                    ? `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TORRE IA dentro de la Oferta Primeras ${licensePricing.promoLimit} Cuentas ($${licensePricing.promoPriceUsd} USD TODO INCLUIDO: App + TORRE IA · quedan ${licensePricing.promoRemaining} cupos).\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `
+                    : `[${SMART_ADMIN_REQUEST_TAG}] Solicito activar TORRE IA (Tu Administradora Inteligente) por $${SMART_ADMIN_PRICE_USD} USD adicionales (App $${licensePricing.regularPriceUsd} + TORRE IA $${SMART_ADMIN_PRICE_USD}).\nNegocio: ${bizName}\nUsuario: ${userIdent}\nCódigo de cliente: ${devCode}\n\nRef / Comprobante de pago: `,
                 });
                 setSupportInitialTab('message');
                 setSupportModalOpen(true);
@@ -6128,6 +6133,7 @@ export default function App() {
             isBusinessOwner={isBusinessOwner}
             firebaseEmail={firebaseUser?.email}
             deviceCode={effectiveLicense?.deviceCode || getOrCreateDeviceCode()}
+            activatedCount={paymentSettings.activatedCount}
             masterPin={business.masterPin}
             recoveryData={business.recoveryData}
             fiscalData={business.fiscalData}

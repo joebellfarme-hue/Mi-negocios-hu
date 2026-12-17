@@ -53,10 +53,8 @@ import {
   writeEscPosBytesToBluetooth,
 } from '../services/thermalPrinterService';
 import {
-  APP_PROMO_MAX_ACCOUNTS,
-  APP_PROMO_PRICE_USD,
-  APP_REGULAR_PRICE_USD,
   buildReferralLink,
+  getEffectiveLicensePricing,
   MAINTENANCE_PRICE_USD,
 } from '../services/licenseService';
 import {
@@ -119,6 +117,7 @@ interface AjustesTabProps {
   isBusinessOwner?: boolean;
   firebaseEmail?: string | null;
   deviceCode: string;
+  activatedCount?: number;
   masterPin: string;
   recoveryData?: string;
   fiscalData?: string;
@@ -203,6 +202,7 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
   isBusinessOwner = true,
   firebaseEmail,
   deviceCode,
+  activatedCount = 0,
   masterPin,
   recoveryData,
   fiscalData,
@@ -2402,7 +2402,12 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
         </div>
 
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-          Comparte tu enlace personal con otros comercios o conocidos para que prueben la app gratis por 7 días (licencia completa ${APP_REGULAR_PRICE_USD} · mantenimiento opcional ${MAINTENANCE_PRICE_USD}/mes).
+          {(() => {
+            const p = getEffectiveLicensePricing(activatedCount);
+            return p.isPromoActive
+              ? `Comparte tu enlace personal para que prueben la app gratis 7 días. 🎉 Oferta primeras ${p.promoLimit} cuentas: $${p.promoPriceUsd} USD TODO INCLUIDO (App + TORRE IA gratis · quedan ${p.promoRemaining} cupos; luego App $${p.regularPriceUsd} + TORRE IA $${p.smartAdminRegularPriceUsd} · Mant. opcional $${MAINTENANCE_PRICE_USD}/mes).`
+              : `Comparte tu enlace personal con otros comercios para que prueben la app gratis por 7 días (Licencia App $${p.regularPriceUsd} pago único + TORRE IA opcional $${p.smartAdminRegularPriceUsd} · Mant. opcional $${MAINTENANCE_PRICE_USD}/mes).`;
+          })()}
         </p>
 
         <div className="rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] px-3 py-2.5 text-xs font-mono-num text-[var(--text-primary)] break-all select-all">
@@ -2431,7 +2436,11 @@ export const AjustesTab: React.FC<AjustesTabProps> = ({
             type="button"
             onClick={async () => {
               const link = buildReferralLink(deviceCode);
-              const msg = `Te recomiendo *Mi Negocio Móvil* (Caja, Inventarios y Fiados). Tienes 7 días de prueba gratis. Descárgala aquí: ${link}`;
+              const p = getEffectiveLicensePricing(activatedCount);
+              const promoText = p.isPromoActive
+                ? `🎉 Oferta primeras ${p.promoLimit} cuentas: $${p.promoPriceUsd} USD TODO INCLUIDO (App + Asistente TORRE IA gratis · quedan ${p.promoRemaining} cupos).`
+                : `Licencia App $${p.regularPriceUsd} USD (+$${p.smartAdminRegularPriceUsd} opcional por TORRE IA).`;
+              const msg = `Te recomiendo *Mi Negocio Móvil* (Caja, Inventarios y Fiados). Tienes 7 días de prueba gratis. ${promoText} Descárgala aquí: ${link}`;
               try {
                 await navigator.clipboard.writeText(msg);
                 onToast('success', 'Invitación copiada para WhatsApp');

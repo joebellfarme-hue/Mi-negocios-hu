@@ -274,19 +274,19 @@ const ADMIN_OWNER_LESSONS: GuideLesson[] = [
   {
     id: 'admin_payment_support',
     tag: '9. Licencia y Soporte',
-    title: '9. Prueba Gratis, Activar Licencia ($20 Pago Único) y Soporte',
+    title: '9. Prueba Gratis, Licencia ($20 Promo Todo Incluido) y Soporte',
     targetTab: 'caja',
     targetLabel: 'Ir a Caja',
     summary:
-      'Usa tus 7 días de prueba completos, consulta las cuentas de pago dentro de la app, adjunta tu comprobante y recibe soporte directo.',
+      'Usa tus 7 días de prueba completos, consulta las cuentas de pago dentro de la app, adjunta tu comprobante y aprovecha la oferta de lanzamiento.',
     steps: [
+      'Las primeras 10 cuentas activadas reciben la oferta «Todo Incluido» por $20 USD pago único (App completa + Asistente TORRE IA incluido gratis). A partir de la cuenta #11, la App cuesta $20 USD y el asistente TORRE IA +$5 USD adicionales ($25 ambos).',
       'Abre «Soporte» (en el menú superior) o la tarjeta de activación y despliega «Ver Datos para Pagar» para copiar Pago Móvil, Banco Directo o Binance / USDT.',
-      'Adjunta la captura de tu pago (imagen o PDF) junto con tu código de cliente (MN-XXXX-XXXX) y envíala en «Mensajes y Pagos» o por WhatsApp.',
-      'En modo Nube la licencia se activa en tiempo real al confirmarse el pago; en modo Sin Conexión recibes tu llave FULL dentro de la misma ventana.',
+      'Adjunta la captura de tu pago (imagen o PDF) junto con tu código de cliente (MN-XXXX-XXXX) y envíala en «Mensajes y Pagos» o por WhatsApp: en Nube se activa en vivo y en modo Sin Conexión recibes tu llave FULL / IA5.',
     ],
     example:
-      'Realizas tu Pago Móvil ($20 USD pago único), adjuntas el capture desde «Soporte → Mensajes y Pagos» y al confirmarlo el desarrollador, tu app queda ilimitada.',
-    keywords: 'licencia pagar $20 comprobante pago movil binance soporte llave full activacion',
+      'Si estás entre los primeros 10 negocios en activar ($20 USD Todo Incluido), adjuntas tu capture desde «Soporte» y quedas con la App ilimitada y TORRE IA activos de por vida.',
+    keywords: 'licencia pagar $20 $5 promo todo incluido comprobante pago movil binance soporte llave full ia5 activacion',
   },
 ];
 
@@ -310,20 +310,20 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
   },
   {
     id: 'dev_messages_attachments',
-    tag: 'Mensajes',
-    title: '2. Bandeja 2 Vías, Comprobantes y Rollout TORRE IA',
+    tag: 'Mensajes y Rollout',
+    title: '2. Bandeja 2 Vías, Promo Primeras 10 Cuentas y Rollout TORRE IA',
     targetTab: 'creator',
     targetLabel: 'Ir a Licencias',
     summary:
-      'Recibe capturas y solicitudes de activación de tus clientes, activa licencias o TORRE IA ($5 USD) por cliente y responde dentro de la app.',
+      'Recibe capturas, libera licencias con Promo $20 Todo Incluido (primeras 10 cuentas) y gestiona TORRE IA (+$5 USD desde la cuenta #11).',
     steps: [
-      'En «Licencias → Mensajes» revisa solicitudes entrantes de licencia o de activación de TORRE IA; amplía o descarga el comprobante adjunto.',
-      'Usa los botones directos para «Liberar Licencia Nube» ($20 USD), «Generar Llave FULL» o activar TORRE IA (Nube o llave IA5- offline) desde el control de rollout.',
-      'Utiliza las plantillas rápidas del compositor («+ Insertar Datos de Pago», «+ Confirmar Licencia Activada») para responder en segundos.',
+      'En «Licencias → Mensajes» revisa solicitudes entrantes de licencia o de TORRE IA; amplía o descarga el comprobante adjunto.',
+      'Mientras queden cupos de las primeras 10 cuentas, al liberar una licencia el sistema incluye TORRE IA automáticamente por $20 USD total (y en llaves offline te entrega juntas FULL + IA5).',
+      'Desde la cuenta #11 en adelante, la App se libera en $20 USD y el asistente TORRE IA se activa aparte por +$5 USD (en Nube o mediante llave IA5-).',
     ],
     example:
-      'Un cliente envía su capture solicitando TORRE IA o Licencia: confirmas el comprobante y con un toque habilitas su acceso.',
-    keywords: 'mensajes comprobantes torre ia rollout ia5 licencia activar',
+      'Tu cliente #4 envía su capture de $20: tocas «Liberar Todo Incluido ($20)» y se activan su App y TORRE IA al instante.',
+    keywords: 'mensajes comprobantes torre ia rollout ia5 promo 10 cuentas $20 $5 licencia activar',
   },
   {
     id: 'dev_licenses_recovery',
@@ -332,14 +332,14 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
     targetTab: 'creator',
     targetLabel: 'Ir a Licencias',
     summary:
-      'Administra el ciclo de prueba (7 días), activación completa ($20 USD), mantenimiento opcional ($1/mes) y códigos temporales de recuperación.',
+      'Administra la prueba de 7 días, activación ($20 Todo Incluido primeras 10; $20 + $5 TORRE IA luego), mantenimiento ($1/mes) y códigos 72h.',
     steps: [
       'En «Licencias → Licencias Nube» filtra negocios por Prueba, Activa o Suspendida y revisa alertas de pruebas por vencer.',
-      'Para clientes en modo Sin Conexión, pega su Código de Instalación (MN-XXXX-XXXX) en el generador para crear su llave FULL o su llave IA5 de TORRE IA.',
+      'Para clientes Sin Conexión, pega su código MN-XXXX-XXXX en el generador: en promo (<10 cuentas) obtienes FULL + IA5 juntas; luego #11+ generas FULL ($20) e IA5 ($5) por separado.',
       'Si un cliente pierde su clave y preguntas secretas, genera su Código de Recuperación temporal de 72 horas con su código MN.',
     ],
     example:
-      'Un usuario offline te envía su código MN-7A2F-91C4 con su capture por WhatsApp; generas su llave FULL-XXXX-XXXX en 2 segundos.',
+      'Un usuario offline dentro de las primeras 10 cuentas te envía su código MN-7A2F-91C4: generas FULL + IA5 juntas por $20 Todo Incluido.',
     keywords: 'licencias nube offline llave full ia5 recuperacion 72h',
   },
   {
@@ -349,15 +349,15 @@ const CREATOR_DEV_LESSONS: GuideLesson[] = [
     targetTab: 'creator',
     targetLabel: 'Ir a Licencias',
     summary:
-      'Lleva tu libro contable de licencias vendidas ($20 USD pago único) y renovaciones de mantenimiento ($1/mes) con exportación directa para Excel.',
+      'Lleva tu libro contable de licencias ($20 Todo Incluido o $20 App + $5 TORRE IA) y mantenimientos ($1/mes) con exportación directa para Excel.',
     steps: [
-      'Cada vez que actives un cliente (Nube u Offline), registra o edita su venta en «Licencias → Cuentas Vendidas».',
-      'Consulta los totales acumulados en dólares, filtra por modo de acceso y verifica quién está al día en mantenimiento.',
+      'Cada vez que actives un cliente (Nube u Offline), registra o edita su venta en «Licencias → Cuentas Vendidas» (incluye botones rápidos para Promo $20, App $20, TORRE IA $5 y Ambos $25).',
+      'El contador de cupos promocionales (hasta 10 cuentas activas) descuenta solo licencias principales, sin contar mantenimientos de $1 ni add-ons sueltos.',
       'Usa «Exportar CSV» para descargar el respaldo completo de tus ventas y clientes.',
     ],
     example:
-      'Llevas el conteo exacto de ingresos del mes, método de pago utilizado por cada comercio y notas de seguimiento.',
-    keywords: 'cuentas vendidas csv excel ventas mantenimiento',
+      'Ves en tiempo real cuántos cupos de la oferta $20 Todo Incluido quedan disponibles y cuánto llevas recaudado en licencias y complementos.',
+    keywords: 'cuentas vendidas csv excel ventas mantenimiento promo 10 cupos',
   },
   {
     id: 'dev_distribution_apk',

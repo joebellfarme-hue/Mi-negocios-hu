@@ -130,11 +130,11 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   const pricing = getEffectiveLicensePricing(paymentSettings.activatedCount);
 
   const buildReferralInvite = () =>
-    `Te recomiendo *Mi Negocio Móvil* para controlar tu Caja, Inventarios y Fiados desde el teléfono.\n\nTienes *7 días de prueba gratis*. Si te gusta, la licencia completa cuesta $${pricing.regularPriceUsd} pago único (${
+    `Te recomiendo *Mi Negocio Móvil* para controlar tu Caja, Inventarios y Fiados desde el teléfono.\n\nTienes *7 días de prueba gratis*. ${
       pricing.isPromoActive
-        ? `promo lanzamiento $${pricing.promoPriceUsd} para las primeras ${pricing.promoLimit} cuentas — quedan ${pricing.promoRemaining} cupos`
-        : 'licencia permanente'
-    }) y mantenimiento opcional de $${MAINTENANCE_PRICE_USD}/mes.\n\nDescárgala e instálala aquí:\n${referralUrl}`;
+        ? `🎉 *Oferta primeras ${pricing.promoLimit} cuentas:* $${pricing.promoPriceUsd} USD *TODO INCLUIDO* (App + Asistente TORRE IA gratis · quedan ${pricing.promoRemaining} cupos). Después: App $${pricing.regularPriceUsd} + TORRE IA $${pricing.smartAdminRegularPriceUsd}.`
+        : `Licencia completa: $${pricing.regularPriceUsd} USD pago único (+$${pricing.smartAdminRegularPriceUsd} opcional por el Asistente TORRE IA).`
+    }\nMantenimiento opcional: $${MAINTENANCE_PRICE_USD}/mes.\n\nDescárgala e instálala aquí:\n${referralUrl}`;
 
   const buildFormattedTicket = (rawText: string) =>
     `[${CATEGORY_LABELS[category]}]\nNegocio: ${businessName}\nUsuario: ${senderName}\nCódigo de cliente: ${deviceCode}\n\nMensaje:\n${rawText.trim()}`;
@@ -340,7 +340,10 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                   <CreditCard className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <span>
                     Ver Datos para Pagar (${pricing.currentPriceUsd}
-                    {pricing.isPromoActive ? ` Promo · Reg. $${pricing.regularPriceUsd}` : ''} · Pago Móvil / Banco / Binance)
+                    {pricing.isPromoActive
+                      ? ' Todo Incluido'
+                      : ` App · +$${pricing.smartAdminRegularPriceUsd} TORRE IA`}{' '}
+                    · Pago Móvil / Banco / Binance)
                   </span>
                 </span>
                 {showPaymentData ? (
@@ -351,9 +354,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({
               </button>
               {showPaymentData && (
                 <div className="px-3.5 pb-3.5 pt-2 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] space-y-2">
-                  {pricing.isPromoActive && (
+                  {pricing.isPromoActive ? (
                     <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900">
-                      Promo primeras {pricing.promoLimit} cuentas: ${pricing.promoPriceUsd} (quedan {pricing.promoRemaining} cupos; luego ${pricing.regularPriceUsd}).
+                      🎉 Oferta primeras {pricing.promoLimit} cuentas: ${pricing.promoPriceUsd} USD TODO INCLUIDO (App + TORRE IA gratis · quedan {pricing.promoRemaining} cupos). Luego: App ${pricing.regularPriceUsd} + TORRE IA ${pricing.smartAdminRegularPriceUsd}.
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
+                      Licencia App: <strong>${pricing.regularPriceUsd} USD</strong> (pago único) · Asistente TORRE IA opcional: <strong>+${pricing.smartAdminRegularPriceUsd} USD</strong> (${pricing.bundleTotalUsd} ambos).
                     </div>
                   )}
                   <PaymentMethodsDisplay settings={paymentSettings} onToast={onToast} />

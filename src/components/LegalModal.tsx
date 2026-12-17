@@ -6,6 +6,7 @@ import {
   APP_PROMO_PRICE_USD,
   CREATOR_EMAIL,
   MAINTENANCE_PRICE_USD,
+  SMART_ADMIN_PRICE_USD,
   TRIAL_DAYS,
 } from '../services/licenseService';
 
@@ -169,7 +170,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   2. Prueba Gratuita, Precio de Licencia y Mantenimiento
                 </h4>
                 <p>
-                  Cada cuenta o dispositivo nuevo dispone de una prueba gratuita de <strong>{TRIAL_DAYS} días</strong>. Al concluir el período de prueba, para continuar operando el punto de venta es necesario adquirir la licencia completa por <strong>${APP_PRICE_USD} USD (pago único)</strong>.
+                  Cada cuenta o dispositivo nuevo dispone de una prueba gratuita de <strong>{TRIAL_DAYS} días</strong>. Al concluir el período de prueba, para continuar operando el punto de venta es necesario adquirir la licencia completa por <strong>${APP_PRICE_USD} USD (pago único)</strong>. Las primeras <strong>{APP_PROMO_MAX_ACCOUNTS} cuentas activadas</strong> reciben la oferta especial de lanzamiento de <strong>${APP_PROMO_PRICE_USD} USD Todo Incluido</strong> (App completa + Asistente TORRE IA); a partir de la cuenta #{APP_PROMO_MAX_ACCOUNTS + 1}, la licencia de la App tiene un valor de <strong>${APP_PRICE_USD} USD</strong> y el complemento opcional TORRE IA un costo único adicional de <strong>${SMART_ADMIN_PRICE_USD} USD</strong>.
                 </p>
                 <p>
                   Adicionalmente, se ofrece un plan opcional de mantenimiento continuo, mejoras y soporte prioritario por <strong>${MAINTENANCE_PRICE_USD} USD/mes</strong>.
